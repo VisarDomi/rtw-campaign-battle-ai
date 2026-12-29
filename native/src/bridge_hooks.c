@@ -1019,4 +1019,23 @@ int install_bribe_hooks(void) {
     return 0;
 }
 
+/* Battle loading screen quote body copy (0x938fd8 -> STRING::copy_ctor 0xecac30):
+ * The engine NULL-checks quote entry+0x08 and entry+0x04, but omits a NULL check on
+ * entry+0x00 (the quote body string). When a mod's descr_quotes_lookup.txt references a
+ * missing key in text/quotes.txt, entry+0x00 is NULL and 0xecac30 crashes at 0x00ecae67
+ * dereferencing ecx=0. Construct an empty STRING via stock 0xec99b0 when src is NULL. */
+void * __attribute__((thiscall,force_align_arg_pointer)) guarded_loading_quote_copy(void *dest,void *src) {
+    if(!src) {
+        unsigned char scratch[527];void *fp=(void *)(((uintptr_t)scratch+15u)&~(uintptr_t)15u);
+        __asm__ __volatile__("fxsave (%0)"::"r"(fp):"memory");
+        note("loading quote guard: NULL quote body pointer at 0x938fd8; substituting empty string");
+        __asm__ __volatile__("fxrstor (%0)"::"r"(fp):"memory");
+        ((void(__attribute__((thiscall)) *)(void *,const char *))0xec99b0u)(dest,"");
+        return dest;
+    }
+    return ((void *(__attribute__((thiscall)) *)(void *,void *))0xecac30u)(dest,src);
+}
+int install_loading_quote_guard(void) {
+    return hook_call(0x938fd8u,0xecac30u,(void *)&guarded_loading_quote_copy);
+}
 #include "eb_script.h"

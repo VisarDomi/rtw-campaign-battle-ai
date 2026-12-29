@@ -90,4 +90,4 @@ if __name__=='__main__':
     record=json.loads(args.session.read_text())
     if record.get('scope')!='development' or record.get('roster_mode')!='sp' or not record.get('test_human_turns'):
         raise RuntimeError('Explicit private SP checkpoint authority required')
-    sys.path.insert(0,record['harness_source']);asyncio.run(run(args,record))
+    sys.path.insert(0,str(Path(record['harness_source'])/'src') if (Path(record['harness_source'])/'src'/'eb_ai').is_dir() else record['harness_source']);asyncio.run(run(args,record))

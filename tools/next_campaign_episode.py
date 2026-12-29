@@ -91,7 +91,7 @@ def launch(plan,*,deadline_unix,minimum_seconds,dll=QUALIFIED_DLL):
         subprocess.run([python,'-m','eb_ai','start','--image',str(BASE/'images/live-v1/RomeTW-ALX.exe'),
             '--dll',str(Path(dll).absolute()),'--seconds',str(game_seconds),'--mode','sp',
             '--campaign-observe','--campaign-all-npc','--autoresolve-all','--test-human-turns',str(plan['rounds'])],
-            cwd=ROOT,env={**__import__('os').environ,'PYTHONPATH':str(ROOT/'battle-ai')},stdout=output,check=True)
+            cwd=ROOT,env={**__import__('os').environ,'PYTHONPATH':str(ROOT/'battle-ai'/'src')},stdout=output,check=True)
     Path(str(start)+'.pending').replace(start)
     harness=json.loads(start.read_text())['harness_source']
     driver=[python,harness+'/tools/run_campaign_turn.py','--session',str(start),'--seconds',str(driver_seconds),'--turn-seconds','900',
@@ -114,7 +114,7 @@ if __name__=='__main__':
     parser.add_argument('--minimum-seconds',type=int,default=1800)
     parser.add_argument('--dll',type=Path,default=QUALIFIED_DLL,help='Captured private bridge build under runtime/battle-ai/build')
     args=parser.parse_args()
-    sys.path.insert(0,str(ROOT/'battle-ai'))
+    sys.path.insert(0,str(ROOT/'battle-ai'/'src'))
     plan=derive(args.case,episode_name=args.name)
     if not args.launch:print(json.dumps(plan,indent=2));sys.exit(0)
     launch(plan,deadline_unix=args.deadline_unix,minimum_seconds=args.minimum_seconds,dll=args.dll)

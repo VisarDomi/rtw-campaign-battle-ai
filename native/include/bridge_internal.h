@@ -249,6 +249,8 @@ int install_sabotage_result_hook(void);
 int install_fair_ai_income(void);
 int install_assassination_result_hook(void);
 int install_bribe_hooks(void);
+void * __attribute__((thiscall,force_align_arg_pointer)) guarded_loading_quote_copy(void *dest,void *src);
+int install_loading_quote_guard(void);
 void *install_script_hook(uintptr_t entry,const unsigned char *expected,unsigned int size,void *replacement,void **original);
 int install_eb_script(void);
 void __attribute__((fastcall,force_align_arg_pointer)) hooked_script_tick(void *self,void *unused);

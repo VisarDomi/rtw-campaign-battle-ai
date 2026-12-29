@@ -181,6 +181,7 @@ ANCHORS={
     'fire_at_will_script_binding':(0xb0137d,26),
     'skirmish_script_binding':(0xb0128d,31),
     'fire_at_will_order':(0x77b798,32),
+    'native_loading_quote_copy_call':(0x938fd8,5),
 }
 
 

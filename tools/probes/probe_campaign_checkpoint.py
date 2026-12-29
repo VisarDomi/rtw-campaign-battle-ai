@@ -59,4 +59,4 @@ if __name__=='__main__':
     if not 240<=args.seconds<=540:p.error('Fixed240..540second bound required')
     record=json.loads(args.session.read_text())
     if record.get('scope')!='development' or not record.get('test_human_turns'):raise RuntimeError('Explicit private checkpoint scope required')
-    sys.path.insert(0,record['harness_source']);asyncio.run(run(args,record))
+    sys.path.insert(0,str(Path(record['harness_source'])/'src') if (Path(record['harness_source'])/'src'/'eb_ai').is_dir() else record['harness_source']);asyncio.run(run(args,record))

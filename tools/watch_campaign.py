@@ -12,7 +12,7 @@ import argparse,json,os,subprocess,sys,time
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/'battle-ai'))
+sys.path.insert(0,str(ROOT/'battle-ai'/'src'))
 from eb_ai.storage.session_store import stream_records
 ROUTINE={('prebattle_auto_resolve_button',),('post_battle_confirm',),('prebattle_auto_resolve_button','prebattle_fight_button')}
 

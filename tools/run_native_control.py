@@ -147,7 +147,7 @@ if __name__=='__main__':
     args=parser.parse_args();args.session=args.session.absolute()
     if not 120<=args.seconds<=6900 or not 1<=args.turns<=100 or not 60<=args.round_seconds<=900:parser.error('Finite bounds required')
     record=json.loads(args.session.read_text())
-    sys.path.insert(0,record['harness_source'])
+    sys.path.insert(0,str(Path(record['harness_source'])/'src') if (Path(record['harness_source'])/'src'/'eb_ai').is_dir() else record['harness_source'])
     try:
         if args.seconds>record['seconds']-30:raise RuntimeError('Driver bound must leave at least30seconds before the game hard stop')
         if record.get('scope')!='development' or record.get('roster_mode')!='sp' or record.get('campaign_factions')!='native' or \

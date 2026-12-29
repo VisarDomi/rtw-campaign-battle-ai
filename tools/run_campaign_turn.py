@@ -438,7 +438,7 @@ if __name__=='__main__':
     if args.model:os.environ['EB_AI_CAMPAIGN_MODEL']=args.model
     if not 120<=args.seconds<=6900 or not 30<=args.turn_seconds<=900:parser.error('Finite case and per-turn bounds required')
     record=json.loads(args.session.read_text())
-    sys.path.insert(0,record['harness_source'])
+    sys.path.insert(0,str(Path(record['harness_source'])/'src') if (Path(record['harness_source'])/'src'/'eb_ai').is_dir() else record['harness_source'])
     async def _run_guarded():
         # systemctl stop (SIGTERM) runs the same cleanup as any other end: cancel the main task so
         # run()'s except/finally writes the receipt and stops the game, even if the signal arrives

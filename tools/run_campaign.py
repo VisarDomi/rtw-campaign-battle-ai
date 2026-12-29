@@ -120,7 +120,7 @@ def plan(args,cfg)->dict:
 
 
 def launch(p:dict)->dict:
-    env={**os.environ,'PYTHONPATH':str(ROOT/'battle-ai')}
+    env={**os.environ,'PYTHONPATH':str(ROOT/'battle-ai'/'src')}
     start_json=RUNTIME/(p['name']+'-start.json')
     if start_json.exists():raise SystemExit('A case named '+p['name']+' exists already')
     reply=subprocess.run(p['start'],capture_output=True,text=True,env=env,cwd=ROOT,timeout=900)
@@ -132,7 +132,7 @@ def launch(p:dict)->dict:
     subprocess.run(['systemd-run','--user','--collect','--quiet','--unit='+unit,'--property=WorkingDirectory='+str(ROOT),
         '--property=RuntimeMaxSec='+str(p['seconds']-255),'--property=TimeoutStopSec=60',
         '--property=StandardOutput=append:'+str(log),'--property=StandardError=append:'+str(log),
-        '--setenv=PATH='+os.environ.get('PATH',''),'--setenv=PYTHONPATH='+str(ROOT/'battle-ai'),
+        '--setenv=PATH='+os.environ.get('PATH',''),'--setenv=PYTHONPATH='+(str(Path(record['harness_source'])/'src') if (Path(record['harness_source'])/'src'/'eb_ai').is_dir() else record['harness_source']),
         *(['--setenv=EB_AI_OPENCODE_CONCURRENCY='+os.environ['EB_AI_OPENCODE_CONCURRENCY']] if os.environ.get('EB_AI_OPENCODE_CONCURRENCY') else []),
         *(['--setenv=EB_AI_NO_FAILOVER=1'] if p.get('no_failover') else []),
         str(PY),str(Path(record['harness_source'])/'tools'/'run_campaign_turn.py'),'--session',str(start_json),*p['driver']],
@@ -153,7 +153,7 @@ def main():
     parser.add_argument('--replay-plan',help='Diagnostic only: JSON {faction, turn, actions:[descriptions]} replayed instead of that turn\'s first model call (crash reproduction)')
     parser.add_argument('--dry-run',action='store_true',help='Print the commands, start nothing')
     args=parser.parse_args()
-    sys.path.insert(0,str(ROOT/'battle-ai'))
+    sys.path.insert(0,str(ROOT/'battle-ai'/'src'))
     p=plan(args,config())
     if args.dry_run:print(json.dumps(p,indent=1));return
     if units:=busy():raise SystemExit('A private game or driver is running (one at a time): '+', '.join(units))

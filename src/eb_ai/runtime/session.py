@@ -288,6 +288,12 @@ def game_view(run,image,dll,*,mode='mp',setup=None,player=False,speed_up=None,no
     return args
 
 
+def pythonpath_for(harness:Path)->str:
+    """Return the importable Python source root for a live or frozen harness directory."""
+    src=Path(harness)/'src'
+    return str(src) if (src/'eb_ai').is_dir() else str(harness)
+
+
 def freeze_harness(run:Path):
     """Keep a running case independent from subsequent source edits."""
     source=package_root();target=run/'harness';target.mkdir()
@@ -569,7 +575,7 @@ def start(image:Path,dll:Path,*,seconds:int|None,control:bool,port:int,raw:bool=
                 'roster_mode':mode,'launcher_equivalent':'ebm' if mode=='mp' else 'eb','setup':str(setup) if setup else None,'model_data':str(model_data),
                 'image':str(image),'dll':str(dll),'created_at':time.time(),'boot':boot_binding(),'game_assets':'shared read-only',
                 'image_sha256':hashlib.sha256(image.read_bytes()).hexdigest(),'dll_sha256':hashlib.sha256(dll.read_bytes()).hexdigest(),
-                'harness_source':str(harness/'src') if (harness/'src'/'eb_ai').is_dir() else str(harness),'prepared_runtime':str(prepared_runtime) if prepared_runtime else None,
+                'harness_source':str(harness),'prepared_runtime':str(prepared_runtime) if prepared_runtime else None,
                 'normal_game_modified':False,'queue_used':False,'phase':'starting'}
         if player:
             # The supervisor remains outside bwrap so the game has no write
@@ -578,7 +584,7 @@ def start(image:Path,dll:Path,*,seconds:int|None,control:bool,port:int,raw:bool=
                              'command':args,'before_backup':before_backup}
             atomic_json(run/'player-launch.json',launch_manifest)
             pin=hashlib.sha256((run/'player-launch.json').read_bytes()).hexdigest()
-            args=['/usr/bin/env','PYTHONPATH='+str(harness/'src') if (harness/'src'/'eb_ai').is_dir() else str(harness),'/usr/bin/python3','-m','eb_ai.runtime.player_supervisor',
+            args=['/usr/bin/env','PYTHONPATH='+pythonpath_for(harness),'/usr/bin/python3','-m','eb_ai.runtime.player_supervisor',
                   str(run/'player-launch.json'),pin]
         lease_reply=None
         if not player:
@@ -774,7 +780,8 @@ def attach_commander(record,*,model:str,effort:str,side_models:str|None=None,sid
         for name,pin in json.loads((harness/'source-manifest.json').read_text()).items():
             if hashlib.sha256((harness/name).read_bytes()).hexdigest()!=pin:
                 raise RuntimeError('Frozen harness changed: '+name)
-    if '--ready-file' not in (harness/'eb_ai/__main__.py').read_text():
+    entry=harness/'src/eb_ai/__main__.py' if (harness/'src/eb_ai/__main__.py').is_file() else harness/'eb_ai/__main__.py'
+    if '--ready-file' not in entry.read_text():
         raise RuntimeError('Running game harness predates commander readiness; restart the game to enable AI')
     interpreter=BASE/'venv/bin/python'
     if not interpreter.is_file():raise RuntimeError('Declared battle AI Python runtime is missing')
@@ -785,7 +792,7 @@ def attach_commander(record,*,model:str,effort:str,side_models:str|None=None,sid
              '--property=KillMode=control-group','--property=MemoryMax=1G','--property=MemorySwapMax=0','--property=TasksMax=256',
              '--property=WorkingDirectory='+str(ROOT),'--property=StandardOutput=append:'+str(run/'commander.log'),
              '--property=StandardError=append:'+str(run/'commander.log'),
-             '--setenv=PATH='+os.environ['PATH'],'--setenv=PYTHONPATH='+str(harness/'src') if (harness/'src'/'eb_ai').is_dir() else str(harness),
+             '--setenv=PATH='+os.environ['PATH'],'--setenv=PYTHONPATH='+pythonpath_for(harness),
              *(['--setenv=EB_AI_NO_FAILOVER='+os.environ['EB_AI_NO_FAILOVER']] if os.environ.get('EB_AI_NO_FAILOVER') else []),
              str(interpreter),'-m','eb_ai','serve','--backend','codex','--model',model,'--effort',effort,
              '--port',str(port),'--log-directory',str(logs),'--game-unit',record['unit'],'--game-invocation',record['invocation'],

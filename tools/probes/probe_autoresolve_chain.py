@@ -79,4 +79,4 @@ if __name__=='__main__':
     record=json.loads(args.session.read_text())
     if record.get('scope')!='development' or record.get('campaign_factions')!='all-npc' or record.get('test_human_turns')!=1:
         raise RuntimeError('One explicit private test End Season and all-NPC native boundary required')
-    sys.path.insert(0,record['harness_source']);asyncio.run(run(args,record))
+    sys.path.insert(0,str(Path(record['harness_source'])/'src') if (Path(record['harness_source'])/'src'/'eb_ai').is_dir() else record['harness_source']);asyncio.run(run(args,record))

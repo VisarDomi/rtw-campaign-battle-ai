@@ -327,6 +327,7 @@ BOOL WINAPI DllMain(HINSTANCE instance,DWORD reason,LPVOID reserved) {
         }
         note("battle-end binding failed; bridge disabled");return TRUE;
     }
+    note("loading quote null-body guard=%d",install_loading_quote_guard());
     if(GetEnvironmentVariableA("EB_AI_CAMPAIGN_OBSERVE",value,sizeof value)&&!strcmp(value,"1")) {
         if(!install_faction_start_hook(AI_FACTION_START))note("campaign observation binding failed; campaign remains unchanged");
         else {

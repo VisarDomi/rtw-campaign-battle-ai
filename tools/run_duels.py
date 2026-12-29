@@ -29,7 +29,7 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/'battle-ai'));sys.path.insert(0,str(ROOT/'scripts'))
+sys.path.insert(0,str(ROOT/'battle-ai'/'src'));sys.path.insert(0,str(ROOT/'scripts'))
 from eb_ai.runtime import session
 from eb_ai.storage.receipt import atomic_json
 from score_battle import score
