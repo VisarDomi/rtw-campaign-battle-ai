@@ -1,7 +1,10 @@
 """Live systemd checks over one owned D-Bus connection; no state/time cache."""
 import asyncio
-from dbus_next import Message,MessageType
-from dbus_next.aio import MessageBus
+try:
+    from dbus_next import Message,MessageType
+    from dbus_next.aio import MessageBus
+except ImportError:
+    Message=MessageType=MessageBus=None
 
 
 class UnitStateReader:
@@ -32,6 +35,8 @@ class UnitStateReader:
 
 
 async def open_unit_reader(unit):
+    if MessageBus is None:
+        raise RuntimeError('dbus-next is required for live systemd unit monitoring (pip install -e ".[linux-desktop]")')
     bus=MessageBus()
     reader=UnitStateReader(bus,None,unit)
     try:

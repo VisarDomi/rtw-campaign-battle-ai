@@ -47,13 +47,13 @@ class CodexGeneral:
 
     def __init__(self,model='gpt-6-luna',effort='low',directory=Path('runtime/battle-ai/commander'),timeout=None,directive='',objective=None,allow_failover=True,session_key=None):
         self.backend=backend(model)
+        self.opencode_http=self.backend=='opencode'
         self.bin=binary(model)
-        if not self.bin:raise RuntimeError({'claude-code':'Claude Code','opencode':'OpenCode'}.get(self.backend,'Codex')+' CLI is not installed')
+        if not self.bin and not self.opencode_http:raise RuntimeError({'claude-code':'Claude Code','opencode':'OpenCode'}.get(self.backend,'Codex')+' CLI is not installed')
         self.model=model;self.effort=effort;self.timeout=timeout or request_timeout(model,effort);self.proc=None
         self.allow_failover=allow_failover;self.last_model=model;self.last_effort=effort;self.last_failover=[]
         # OpenCode Go models use the direct HTTP transport (stable session header + effort "none" + no CLI startup).
         # A per-instance key keeps one battle's commander calls on the same conversation; CampaignGeneral overrides it per faction.
-        self.opencode_http=self.backend=='opencode'
         self._explicit_session_key=session_key is not None
         self.session_key=session_key or ('commander:'+str(model))
         self.directive=directive
