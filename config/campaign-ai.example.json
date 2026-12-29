@@ -1,0 +1,15 @@
+{
+  "comment": "Example campaign harness defaults for tools/run_campaign.py. Override paths via EB_GAME_DIR / EB_RUNTIME_DIR or CLI flags.",
+  "image": "runtime/battle-ai/images/live-v1/RomeTW-ALX.exe",
+  "bridge": "runtime/battle-ai/build/latest/eb_battle_ai.dll",
+  "fixture": "runtime/battle-ai/campaign-fixtures/arche-fresh-v1/AI_arche_fresh.sav",
+  "fixture_start_save": "AI_arche_all.sav",
+  "plan_ahead": true,
+  "fight_battles": false,
+  "battle_speed": 2,
+  "turn_seconds": 900,
+  "fast_joins": true,
+  "unselected_orders": true,
+  "speculative_catalog": true,
+  "batch_static_orders": true
+}

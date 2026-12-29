@@ -1,0 +1,267 @@
+--- upstream/rome_ai/executor.py
++++ eb/rome_ai/executor.py
+@@ -5,6 +5,7 @@
+ runs the reflexes the plan switched on for a group, which need a reaction faster than the general
+ can re-plan:
+   attack_from     go round to the target's left / right / rear, then charge
++  pursuit         a melee attacker heads off a moving target at the point where they meet, then charges
+   on_target_lost  "nearest": a new target when the old one dies or routs
+   engage_within_m attack enemies that come this close to the unit's place, then go back
+   keep_range_m    missile units back off from enemies closer than this
+@@ -44,6 +45,10 @@
+ FRIENDLY_FIRE_M = 30.0  # a target whose line of fire passes this close to our own siege equipment is not shot at
+ FLANK_STANDOFF_M = 45.0  # attack_from: point this far from the target on the chosen side, reached before charging
+ FLANK_REACHED_M = 20.0
++PURSUIT_CHARGE_M = 40.0  # a melee attacker this close to a moving target charges it; farther away it heads it off
++PURSUIT_MAX_S = 60.0  # ... at the point where they meet, if they meet within this time
++PURSUIT_MIN_SPEED = 2.0  # m/s: slower targets are simply attacked
++FLANK_CHARGE_FROM_M = 150.0  # attack_from: a unit already on the chosen side of the target this close charges at once
+ 
+ 
+ def _bearing(dx: float, dy: float) -> float:
+@@ -61,19 +66,31 @@
+         self.dropped: dict[int, float] = {}  # unit -> battle time a drop_engine was last sent
+         self.rally_sent: dict[int, float] = {}  # general -> battle time rally was last toggled
+         self.ability_sent: dict[int, float] = {}  # unit -> battle time its special ability was last ordered
++        self.seen: dict[int, tuple[float, float, float]] = {}  # unit -> (t, x, y) last observed
++        self.velocity: dict[int, tuple[float, float]] = {}  # unit -> smoothed (vx, vy), m/s
++        self.top_speed: dict[int, float] = {}  # unit -> fastest speed seen
+         from .reflexes import ReflexEngine
+ 
+         self.reflexes = ReflexEngine(start)
+         self.new_plan(Plan(intent="", note="", groups=[]))
+ 
+     def new_plan(self, plan: Plan) -> None:
+-        self.slots: dict[int, tuple[float, float]] = {}  # unit -> final position in its group's shape
+-        self.facings: dict[int, float] = {}  # unit -> its own facing from the plan's positions
+-        self.paths: dict[int, list[tuple[float, float]]] = {}  # unit -> remaining waypoints (incl. its final slot)
+-        self.final_sent: set[int] = set()  # units that got the order for their final slot in this plan
+-        self.targets: dict[int, int] = {}  # unit -> enemy it attacks (may differ from the plan's after on_target_lost)
+-        self.flanked: set[int] = set()  # units that reached their attack_from side and now charge
+-        self.homes: dict[int, tuple[float, float]] = {}  # halt + engage_within_m: where the unit stood
++        # A group the new plan carries on unchanged (an edit answer keeps it, or rewrites it identically) keeps
++        # its progress: units part way round a flank, on their next waypoint, or on a reassigned target. Plans
++        # come every 3-8 s; resetting every unit then meant a flank attack restarted its detour with every plan
++        # and never charged (2026-12-13: cavalry trailed a fleeing general 20-50 m behind for three minutes).
++        orders = {u: g.model_dump_json() for g in plan.groups for u in g.unit_ids}
++        kept = {u for u, o in orders.items() if getattr(self, "orders", {}).get(u) == o}
++        self.orders: dict[int, str] = orders
++        def carry(d):
++            return {u: v for u, v in d.items() if u in kept} if hasattr(self, "slots") else {}
++        self.slots: dict[int, tuple[float, float]] = carry(getattr(self, "slots", {}))  # unit -> final position in its group's shape
++        self.facings: dict[int, float] = carry(getattr(self, "facings", {}))  # unit -> its own facing from the plan's positions
++        self.paths: dict[int, list[tuple[float, float]]] = carry(getattr(self, "paths", {}))  # unit -> remaining waypoints (incl. its final slot)
++        self.final_sent: set[int] = getattr(self, "final_sent", set()) & kept  # units that got the order for their final slot in this plan
++        self.targets: dict[int, int] = carry(getattr(self, "targets", {}))  # unit -> enemy it attacks (may differ from the plan's after on_target_lost)
++        self.flanked: set[int] = getattr(self, "flanked", set()) & kept  # units that reached their attack_from side and now charge
++        self.homes: dict[int, tuple[float, float]] = carry(getattr(self, "homes", {}))  # halt + engage_within_m: where the unit stood
+         self.reflexes.new_plan(plan)
+ 
+     def _forget(self, ids: set[int]) -> None:
+@@ -89,6 +106,7 @@
+     def tick(self, state: State, plan: Plan | None) -> list[Order]:
+         ai = self.start.ai_alliance
+         by_id = {u.id: u for u in state.units}
++        self._track(state)
+         self.foes = [u for u in state.units if u.alliance != ai and u.action not in ("dead", "routing") and u.soldiers > 0]
+         out: list[Order] = []
+         groups, changed = self.reflexes.effective(state, plan, self.slots)
+@@ -186,6 +204,14 @@
+             t = by_id.get(self.targets.get(u.id, g.target_unit)) if g.target_unit is not None else None
+             if t is not None and t.alliance == self.start.ai_alliance:
+                 t = None
++            # A routing enemy general stays the target: he is the one unit worth running down (a general who
++            # routs off the map survives; 2026-12-13 two hunted generals escaped at 4 and 9 men this way).
++            if t is not None and t.action == "routing" and t.category == "general" and t.soldiers > 0 \
++                    and t.id == g.target_unit:
++                p = self._intercept(u, t) if (g.melee or u.ammo is None) else None
++                out[u.id] = Move(unit=u.id, x=round(p[0], 1), y=round(p[1], 1), run=True) if p else \
++                    Attack(unit=u.id, target=t.id, run=True, melee=g.melee)
++                continue
+             if t is None or t.action in ("dead", "routing") or t.soldiers <= 0:
+                 t = None
+                 if g.on_target_lost == "nearest" and self.foes:
+@@ -212,9 +238,59 @@
+                         out[u.id] = Halt(unit=u.id)
+                     continue
+                 t = min(clear, key=lambda f: dist(u, f))
++            if g.melee or u.ammo is None:
++                p = self._intercept(u, t)
++                if p is not None:
++                    out[u.id] = Move(unit=u.id, x=round(p[0], 1), y=round(p[1], 1), run=True)
++                    continue
+             out[u.id] = Attack(unit=u.id, target=t.id, run=g.run, melee=g.melee)
+         return out
+ 
++    def _track(self, state: State) -> None:
++        for u in state.units:
++            prev = self.seen.get(u.id)
++            if prev is not None and state.t - prev[0] >= 0.2:
++                dt = state.t - prev[0]
++                vx, vy = (u.x - prev[1]) / dt, (u.y - prev[2]) / dt
++                old = self.velocity.get(u.id)
++                self.velocity[u.id] = (vx, vy) if old is None else (0.5 * old[0] + 0.5 * vx, 0.5 * old[1] + 0.5 * vy)
++                self.top_speed[u.id] = max(self.top_speed.get(u.id, 0.0), math.hypot(vx, vy))
++            if prev is None or state.t - prev[0] >= 0.2:
++                self.seen[u.id] = (state.t, u.x, u.y)
++
++    def _intercept(self, u: Unit, t: Unit) -> tuple[float, float] | None:
++        """Where a melee attacker meets a target that is moving (fleeing cavalry, a kiting general): the native
++        attack order only follows its tail and never closes on an equally fast unit; heading for the meeting
++        point cuts every corner it turns. None: charge it directly (close, slow, or no meeting point)."""
++        if t.action not in ("moving", "running", "routing") or dist(u, t) <= PURSUIT_CHARGE_M:
++            return None
++        vx, vy = self.velocity.get(t.id, (0.0, 0.0))
++        speed = math.hypot(vx, vy)
++        if speed < PURSUIT_MIN_SPEED:
++            return None
++        own = max(self.top_speed.get(u.id, 0.0), speed)
++        dx, dy = t.x - u.x, t.y - u.y
++        a, b, c = vx * vx + vy * vy - own * own, 2 * (dx * vx + dy * vy), dx * dx + dy * dy
++        if abs(a) < 1e-6:
++            times = [-c / b] if b < 0 else []
++        else:
++            disc = b * b - 4 * a * c
++            if disc < 0:
++                return None
++            r = math.sqrt(disc)
++            times = [(-b - r) / (2 * a), (-b + r) / (2 * a)]
++        times = [x for x in times if 0 < x <= PURSUIT_MAX_S]
++        if not times:
++            return None
++        k = min(times)
++        x, y = t.x + vx * k, t.y + vy * k
++        if self.start.map.playable:
++            px, py = self.start.map.playable[0] - 15, self.start.map.playable[1] - 15
++            x, y = max(-px, min(px, x)), max(-py, min(py, y))
++        if math.hypot(x - t.x, y - t.y) < PURSUIT_CHARGE_M:
++            return None
++        return x, y
++
+     def _fires_over_own_equipment(self, u: Unit, t: Unit) -> bool:
+         g = self.start.town_graph
+         if g is None or not self.start.siege_targets:
+@@ -234,6 +310,12 @@
+         goal = (t.x + sx * FLANK_STANDOFF_M, t.y + sy * FLANK_STANDOFF_M)
+         if math.hypot(u.x - goal[0], u.y - goal[1]) < FLANK_REACHED_M:
+             return None
++        # Already on that side (within the 90 degree sector, not too far): charge from here. A moving target
++        # carries the standoff point away as fast as the unit runs, so it would otherwise trail him for ever.
++        ox, oy = u.x - t.x, u.y - t.y
++        along, across = ox * sx + oy * sy, abs(ox * -sy + oy * sx)
++        if along > 0 and across <= along and math.hypot(ox, oy) <= FLANK_CHARGE_FROM_M:
++            return None
+         if side == "rear" and (u.x - t.x) * fx + (u.y - t.y) * fy > 0:
+             # still in front of the target: pass by whichever side is nearer first
+             near = min(("left", "right"), key=lambda k: math.hypot(u.x - t.x - sides[k][0] * 60, u.y - t.y - sides[k][1] * 60))
+--- upstream/rome_ai/reflexes.py
++++ eb/rome_ai/reflexes.py
+@@ -31,10 +31,17 @@
+         self.new_plan(Plan(intent="", note="", groups=[]))
+ 
+     def new_plan(self, plan: Plan) -> None:
++        # A group carried on unchanged keeps what its reflexes did (fired stays fired, the reflex order stays in
++        # force) and its own clock for "after"; a changed or new group starts afresh.
++        old = {g.name: g.model_dump_json() for g in self.plan.groups} if hasattr(self, "plan") else {}
++        kept = {g.name for g in plan.groups if old.get(g.name) == g.model_dump_json()}
+         self.plan = plan
+         self.plan_t: float | None = None  # battle time of the first tick of this plan
+-        self.fired: dict[tuple[str, str], tuple[float, int | None, str]] = {}  # (group, label) -> (t, enemy, why)
+-        self.overrides: dict[str, GroupOrder] = {}  # group name -> the order it carries out now
++        self.group_t: dict[str, float] = {n: t for n, t in getattr(self, "group_t", {}).items() if n in kept}
++        self.fired: dict[tuple[str, str], tuple[float, int | None, str]] = {
++            k: v for k, v in getattr(self, "fired", {}).items() if k[0] in kept}  # (group, label) -> (t, enemy, why)
++        self.overrides: dict[str, GroupOrder] = {
++            n: g for n, g in getattr(self, "overrides", {}).items() if n in kept}  # group name -> the order it carries out now
+         self.named: dict[str, set[int]] = {}
+         for g in plan.groups:
+             self.named.setdefault(g.name, set()).update(g.unit_ids)
+@@ -178,8 +185,8 @@
+             units = [a for a in allies if a.id in set(g.unit_ids)]
+             if units and all(a.id in slots and math.dist((a.x, a.y), slots[a.id]) <= ARRIVED_M for a in units):
+                 return True, self._nearest(units[0], theirs), "arrived"
+-        elif e.type == "after" and e.seconds is not None and self.plan_t is not None:
+-            if state.t - self.plan_t >= e.seconds:
++        elif e.type == "after" and e.seconds is not None and g.name in self.group_t:
++            if state.t - self.group_t[g.name] >= e.seconds:
+                 return True, self._nearest(mine[0], theirs) if mine else None, f"{e.seconds:.0f} s passed"
+         elif e.type == "out_of_ammo":
+             for a in mine:
+@@ -226,7 +233,7 @@
+                 x, y = u.x + dx / n * d, u.y + dy / n * d
+                 pos.append([round(x, 1), round(y, 1), round(math.degrees(math.atan2(foe.x - x, foe.y - y)) % 360, 1)])
+             upd.update(task="move", positions=pos, run=o.run, path=None, waypoints=None)
+-        elif o.type == "hold":
++        elif o.type in ("hold", "halt"):
+             upd.update(task="halt")
+         elif o.type == "withdraw":
+             upd.update(task="withdraw")
+@@ -246,6 +253,8 @@
+             return [], set()
+         if self.plan_t is None:
+             self.plan_t = state.t
++        for g in plan.groups:
++            self.group_t.setdefault(g.name, state.t)
+         ai = self.start.ai_alliance
+         allies = [u for u in state.units if u.alliance == ai]
+         enemies = [u for u in state.units if u.alliance != ai and _fighting(u)]
+--- upstream/rome_ai/general.py
++++ eb/rome_ai/general.py
+@@ -97,7 +97,8 @@
+ to a moment go in the group's reflexes list.
+ Conditional orders (the reflexes of a group's look-ahead, or its reflexes list) let you act BEFORE things \
+ happen instead of waiting for your next plan: "when <event> happens between <ally_target> and <enemy_target>, the group switches to <order>". The \
+-executor checks them twice a second; each fires once, and the group keeps the new order until your next plan. \
++executor checks them twice a second; each fires once, and the group keeps the new order until you change or replace that group (a group you \
++carry on unchanged keeps its fired reflexes, its flank progress and its waypoints). \
+ Use the PREDICTED section to set them up: if an enemy is predicted to hit a flank in ~10 s, give the reserve a \
+ reflex to charge it as soon as it engages.
+ - ally_target / enemy_target: {"kind": "self"} (this group), "any", {"kind": "units", "units": [...]}, or \
+--- upstream/rome_ai/plan.py
++++ eb/rome_ai/plan.py
+@@ -47,6 +47,7 @@
+     "move",  # go to target_point
+     "fall_back",  # back away distance_m from the enemy that set the event off
+     "hold",  # stop where they are
++    "halt",  # alias for hold (models sometimes use the task name)
+     "withdraw",  # leave the battlefield
+     "ability",  # switch the special ability on (on=true) or off
+     "rally",  # the general's RALLY on / off
+@@ -80,7 +81,7 @@
+ 
+ 
+ class Reflex(BaseModel):
+-    """When the event happens, the group drops its task and carries out the order instead (until the next plan).
++    """When the event happens, the group drops its task and carries out the order instead (until the group is changed or replaced).
+     Checked twice a second by the executor, without asking you; each reflex fires once."""
+ 
+     ally_target: Target = Field(default_factory=lambda: Target(kind="self"))
+@@ -139,10 +140,12 @@
+     target_unit: int | None = Field(default=None, description="attack: enemy unit id")
+     attack_from: Literal["front", "left", "right", "rear"] = Field(
+         default="front", description="attack: side of the target to hit (its own left/right/rear, from the way it "
+-                                     "faces); for left/right/rear the units first go round to that side, then charge")
++                                     "faces); for left/right/rear the units first go round to that side, then charge "
++                                     "(at once if they are already on that side)")
+     on_target_lost: Literal["nearest", "halt"] = Field(
+         default="nearest", description="attack: when the target dies or routs, each unit attacks the nearest "
+-                                       "fighting enemy (nearest) or stops (halt)")
++                                       "fighting enemy (nearest) or stops (halt); a routing enemy general who is the "
++                                       "target is chased down instead")
+     engage_within_m: float | None = Field(
+         default=None, description="move/halt: reflex - a unit attacks any enemy that comes closer than this to "
+                                   "its place, and goes back to its place when no enemy is that close; omitted = "
+@@ -183,9 +186,10 @@
+         default=False, description="Marks a group that breaks a GAME RULE because the battle is otherwise lost."
+     )
+     lookahead: list[Lookahead] = Field(
+-        min_length=3, max_length=3,
+-        description="REQUIRED for every group: exactly three entries, for 2, 5 and 10 s ahead - what you expect "
+-                    "this group to face by then and a reflex to answer it (null if nothing needs answering)")
++        default_factory=list, max_length=3,
++        description="Optional timed reflex entries (in_s 2, 5 or 10), each with what you expect and an optional "
++                    "reflex; omit lookahead entirely when you have no timed reflex to add"
++    )
+     reflexes: list[Reflex] | None = Field(
+         default=None, description="Conditional orders: if the event happens before your next plan, the group "
+                                   "switches to the order at once (e.g. charge the enemy that reaches the bridge "

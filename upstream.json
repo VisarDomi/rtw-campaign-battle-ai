@@ -1,0 +1,141 @@
+{
+  "repository": "https://github.com/Cegli865/rome-battle-ai",
+  "commit": "5ed9233bc9f5064b5fa482c4f92f1fbe207f149d",
+  "license": "MIT",
+  "files": {
+    "rome_ai/__init__.py": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "bytes": 0,
+      "local_path": "src/rome_ai/__init__.py"
+    },
+    "rome_ai/describe.py": {
+      "sha256": "f41f66b755aa821ce27500f14f202147fe02efc1986a8ec0259e82717c4e1d52",
+      "bytes": 28382,
+      "local_path": "src/rome_ai/describe.py"
+    },
+    "rome_ai/executor.py": {
+      "sha256": "f4874f90a3aa57b15d89d2654ad23b1b9356545943fcb55256ef36abcf4bf0ee",
+      "bytes": 28795,
+      "local_path": "src/rome_ai/executor.py"
+    },
+    "rome_ai/general.py": {
+      "sha256": "8cf5db9b6b02aa0217d44e75a1e21ef5f1b20283e2ebac6f3c98bc3065967afa",
+      "bytes": 41606,
+      "local_path": "src/rome_ai/general.py"
+    },
+    "rome_ai/geometry.py": {
+      "sha256": "4d4cf698525e616425a4023992e7e21a1bb0997924036613850c42fb25b2942f",
+      "bytes": 1949,
+      "local_path": "src/rome_ai/geometry.py"
+    },
+    "rome_ai/manual.py": {
+      "sha256": "aa22b701c19fc956b4de2dbb008d4418417f54a00c5e4db04d94e2f904b7fdd4",
+      "bytes": 4981,
+      "local_path": "src/rome_ai/manual.py"
+    },
+    "rome_ai/mock_game.py": {
+      "sha256": "650c7a2b32d3f7293d1bdb46df061e0bad1569980020e6f4cb30f0c82fb822f1",
+      "bytes": 10867,
+      "local_path": "src/rome_ai/mock_game.py"
+    },
+    "rome_ai/plan.py": {
+      "sha256": "ebc3dccbae6ea5e1fa32c8ed46189589141fe891a710d7a8094ebc0fd29196d9",
+      "bytes": 15093,
+      "local_path": "src/rome_ai/plan.py"
+    },
+    "rome_ai/predict.py": {
+      "sha256": "d787a7d57439019482fda108b169fcc7ee57df404571dec66a5bd0d8b9c8d810",
+      "bytes": 23554,
+      "local_path": "src/rome_ai/predict.py"
+    },
+    "rome_ai/protocol.py": {
+      "sha256": "7495c03af7e548ec4892281691ff5195e60697f2e6b296283215659bb4973b25",
+      "bytes": 15526,
+      "local_path": "src/rome_ai/protocol.py"
+    },
+    "rome_ai/reflexes.py": {
+      "sha256": "06b607b9e20cf09ce4bc4bf692f5fd80d1b6845943c9ce19863ff638187deb19",
+      "bytes": 14419,
+      "local_path": "src/rome_ai/reflexes.py"
+    },
+    "rome_ai/server.py": {
+      "sha256": "57b5c8aef884d55064c202c8ce7a89cbe59f0b32cabd3d22eaa8255be6a368b6",
+      "bytes": 33083,
+      "local_path": "src/rome_ai/server.py"
+    },
+    "rome_ai/siege.py": {
+      "sha256": "6fa76128be1b117f7f7fc9094ec3ebd9ba19ede2867f7b3bae47de1418df33f2",
+      "bytes": 5043,
+      "local_path": "src/rome_ai/siege.py"
+    },
+    "rome_ai/terrain.py": {
+      "sha256": "3ce15ba44ff8e7e3df7382768ad4568c5bfb2d738d13d9a6b4c7ead1f03b0f25",
+      "bytes": 23712,
+      "local_path": "src/rome_ai/terrain.py"
+    },
+    "rome_ai/town_graph.py": {
+      "sha256": "8e7df69e2c13fef148f5ff2580aadc17460cbef3c1d5ed655920773f0367943c",
+      "bytes": 36137,
+      "local_path": "src/rome_ai/town_graph.py"
+    },
+    "rome_ai/units_db.py": {
+      "sha256": "375ea19a9d5c132a89024bc4ec1c0243cf06f04d0434ec5e3b2c980c7b634b31",
+      "bytes": 9053,
+      "local_path": "src/rome_ai/units_db.py"
+    },
+    "LICENSE": {
+      "sha256": "c2e23a812e1c5bf6469af2376120a30685216e10d7fb95cd5dab644514ed9f05",
+      "bytes": 1065,
+      "local_path": "docs/UPSTREAM_LICENSE"
+    },
+    "rules.md": {
+      "sha256": "47a264a23fd34d7a63002d0a70b5cc7c3014dac21495237b0f8f06b95be1cd31",
+      "bytes": 4634,
+      "local_path": "docs/rules.md"
+    },
+    "strategy.md": {
+      "sha256": "78ec91a53d3fc3b30fa729621b7e8ddd965a0d896fee66d0d33322298dc8086d",
+      "bytes": 16603,
+      "local_path": "docs/strategy.md"
+    },
+    "native/minijson.h": {
+      "sha256": "129da93cf6764ec44d9df0b654ee44d31ea2250bae83098a7f7175d80009e073",
+      "bytes": 2931,
+      "upstream_path": "hook/minijson.h",
+      "local_path": "native/include/minijson.h"
+    }
+  },
+  "unchanged_python_core": false,
+  "patches": {
+    "rome_ai/server.py": {
+      "local_sha256": "09deb9f75a6ac951a6a40a9e89d438bc650f8ef1e8e786e4a1f97c720b1f8326",
+      "reason": "Close the battle log on stop/disconnect; no tactical behavior changed.",
+      "diff": "patches/server-log-cleanup.patch"
+    },
+    "native/minijson.h": {
+      "local_sha256": "21e8e190aa89e6e0b04177c6775cdf085cb77749c5e1e3fc956a3abd52ef4244",
+      "reason": "Reject truncated string arguments instead of cutting them, longer string values (511 characters) and more fields (32; more is refused, never cut), and exact unsigned 32-bit integer tokens (mj_u32) so opaque actor IDs survive the game's reduced x87 precision. Parser behavior for valid short input is unchanged.",
+      "diff": "patches/minijson-exact-ids.patch"
+    },
+    "rome_ai/executor.py": {
+      "local_sha256": "7d8928be13643b649177fe64a8fe828e794f608a99f3d5d2a208f0232d76f95f",
+      "reason": "Attack orders keep their progress across plans: a group the new plan carries on unchanged keeps flank progress, waypoints, reassigned targets, fired reflexes and its own after-clock (plans come every 3-8 s, so flank attacks restarted their detour and never charged). A unit already on the chosen side charges at once; a routing enemy general who is the target is chased. A melee attacker heads off a moving target at the meeting point (lead pursuit) instead of trailing it. Prompt and schema text updated to match.",
+      "diff": "patches/attack-progress.patch"
+    },
+    "rome_ai/reflexes.py": {
+      "local_sha256": "0712c1bc2609646d8bb2054d1d9a4c765ada8f49eb61735e3f892b1bfc3dfd0e",
+      "reason": "Attack orders keep their progress across plans: a group the new plan carries on unchanged keeps flank progress, waypoints, reassigned targets, fired reflexes and its own after-clock (plans come every 3-8 s, so flank attacks restarted their detour and never charged). A unit already on the chosen side charges at once; a routing enemy general who is the target is chased. A melee attacker heads off a moving target at the meeting point (lead pursuit) instead of trailing it. Prompt and schema text updated to match. Also: reflex order type halt is treated as hold.",
+      "diff": "patches/attack-progress.patch"
+    },
+    "rome_ai/general.py": {
+      "local_sha256": "545f065cbd9a9e9db2e3e9936c442765fa3892c18374c8d7ca585b67d42cbd91",
+      "reason": "Attack orders keep their progress across plans: a group the new plan carries on unchanged keeps flank progress, waypoints, reassigned targets, fired reflexes and its own after-clock (plans come every 3-8 s, so flank attacks restarted their detour and never charged). A unit already on the chosen side charges at once; a routing enemy general who is the target is chased. A melee attacker heads off a moving target at the meeting point (lead pursuit) instead of trailing it. Prompt and schema text updated to match.",
+      "diff": "patches/attack-progress.patch"
+    },
+    "rome_ai/plan.py": {
+      "local_sha256": "64592e60555221b9947e21bc5ea361c5f45e38da5f963f700bf3567a6548921f",
+      "reason": "Attack orders keep their progress across plans: a group the new plan carries on unchanged keeps flank progress, waypoints, reassigned targets, fired reflexes and its own after-clock (plans come every 3-8 s, so flank attacks restarted their detour and never charged). A unit already on the chosen side charges at once; a routing enemy general who is the target is chased. A melee attacker heads off a moving target at the meeting point (lead pursuit) instead of trailing it. Prompt and schema text updated to match. Also: lookahead list is optional (default empty, max 3) for edit answers, and reflex order type halt is accepted as an alias for hold.",
+      "diff": "patches/attack-progress.patch"
+    }
+  }
+}

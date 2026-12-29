@@ -1,0 +1,5 @@
+# Core runtime dependencies (LLM provider SDKs are optional; direct HTTP transport uses stdlib).
+pydantic>=2.10,<3
+numpy>=2,<3
+pefile==2024.8.26
+dbus-next==0.2.3

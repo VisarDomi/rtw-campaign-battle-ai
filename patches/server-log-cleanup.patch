@@ -1,0 +1,12 @@
+--- upstream/rome_ai/server.py
++++ eb/rome_ai/server.py
+@@ -452,6 +452,9 @@
+         if self.planner is not None:
+             self.planner.cancel()
+             self.planner = None
++        if self.battle_log is not None:
++            self.battle_log.close()
++            self.battle_log = None
+ 
+     def _close_general(self) -> None:
+         """End the model process kept for the battle (claude-code backend)."""

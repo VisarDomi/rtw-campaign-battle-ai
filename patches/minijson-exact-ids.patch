@@ -1,0 +1,65 @@
+--- upstream/native/minijson.h
++++ eb/native/minijson.h
+@@ -4,12 +4,14 @@
+ #include <stdbool.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <stdint.h>
+ 
+-#define MJ_MAX 16
++/* 32 fields of up to 511 characters (2026-12-15: 16 x 127 dropped a model's 140-character message). */
++#define MJ_MAX 32
+ 
+ typedef struct {
+     int n;
+-    struct { char key[24]; char str[64]; double num; int kind; /* 0 str, 1 num, 2 bool, 3 other */ } kv[MJ_MAX];
++    struct { char key[24]; char str[512]; double num; uint32_t exact_u32; bool has_exact_u32; int kind; /* 0 str, 1 num, 2 bool, 3 other */ } kv[MJ_MAX];
+ } mj_obj;
+ 
+ static const char *mj_ws(const char *p) { while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++; return p; }
+@@ -20,7 +22,8 @@
+     for (p++; *p && *p != '"'; p++) {
+         char c = *p;
+         if (c == '\\' && p[1]) c = *++p;
+-        if (n + 1 < cap) out[n++] = c;
++        if (n + 1 >= cap) return NULL; /* Never accept silently truncated arguments. */
++        out[n++] = c;
+     }
+     out[n] = 0;
+     return *p == '"' ? p + 1 : NULL;
+@@ -46,8 +49,9 @@
+     for (;;) {
+         p = mj_ws(p);
+         if (*p == '}') return true;
+-        if (o->n >= MJ_MAX) return true;
++        if (o->n >= MJ_MAX) return false; /* more fields than it holds: unreadable, never silently cut */
+         typeof(o->kv[0]) *kv = &o->kv[o->n];
++        kv->has_exact_u32=false;
+         if (!(p = mj_string(p, kv->key, sizeof kv->key))) return false;
+         p = mj_ws(p);
+         if (*p++ != ':') return false;
+@@ -55,7 +59,17 @@
+         if (*p == '"') { kv->kind = 0; if (!(p = mj_string(p, kv->str, sizeof kv->str))) return false; }
+         else if (!strncmp(p, "true", 4)) { kv->kind = 2; kv->num = 1; p += 4; }
+         else if (!strncmp(p, "false", 5)) { kv->kind = 2; kv->num = 0; p += 5; }
+-        else if (*p == '-' || (*p >= '0' && *p <= '9')) { char *e; kv->kind = 1; kv->num = strtod(p, &e); p = e; }
++        else if (*p == '-' || (*p >= '0' && *p <= '9')) {
++            const char *begin=p;char *e;kv->kind=1;kv->num=strtod(p,&e);p=e;
++            /* Opaque x86 identities must not pass through a game's reduced
++             * x87 precision mode. Retain exact unsigned integer tokens. */
++            uint64_t integer=0;bool exact=begin<e;
++            for(const char *digit=begin;exact&&digit<e;digit++) {
++                if(*digit<'0'||*digit>'9') { exact=false;break; }
++                integer=integer*10u+(unsigned int)(*digit-'0');if(integer>UINT32_MAX)exact=false;
++            }
++            if(exact) { kv->exact_u32=(uint32_t)integer;kv->has_exact_u32=true; }
++        }
+         else { kv->kind = 3; p = mj_skip(p); }
+         o->n++;
+         p = mj_ws(p);
+@@ -71,4 +85,5 @@
+ }
+ static const char *mj_str(const mj_obj *o, const char *k) { int i = mj_find(o, k); return i >= 0 && o->kv[i].kind == 0 ? o->kv[i].str : NULL; }
+ static double mj_num(const mj_obj *o, const char *k, double d) { int i = mj_find(o, k); return i >= 0 && (o->kv[i].kind == 1 || o->kv[i].kind == 2) ? o->kv[i].num : d; }
++static uint32_t mj_u32(const mj_obj *o,const char *k,uint32_t d) { int i=mj_find(o,k);return i>=0&&o->kv[i].kind==1&&o->kv[i].has_exact_u32?o->kv[i].exact_u32:d; }
+ static bool mj_bool(const mj_obj *o, const char *k, bool d) { int i = mj_find(o, k); return i >= 0 && o->kv[i].kind == 2 ? o->kv[i].num != 0 : d; }
