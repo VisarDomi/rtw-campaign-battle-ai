@@ -585,6 +585,38 @@ class CityPoliciesAndJoinPlanTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(any('400 floor' in d for d in plan.dropped))
         self.assertTrue(any('construction queue full 6/6' in d for d in plan.dropped))
 
+    def test_cached_campaign_artifact_reuses_and_invalidates_on_input_or_code_change(self):
+        import hashlib, tempfile
+        from pathlib import Path
+        from eb_ai.runtime.session import _cached_campaign_artifact, _write_pinned_artifact
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            cache = root / 'cache'
+            inp = root / 'data.txt'; inp.write_text('v1')
+            code = root / 'parser.py'; code.write_text('def parse(): return 1\n')
+            calls = []
+            def build():
+                calls.append(len(calls) + 1)
+                return {'n': len(calls), 'in': inp.read_text()}
+            b1 = _cached_campaign_artifact(cache, 'sample', [inp], [code], build)
+            b2 = _cached_campaign_artifact(cache, 'sample', [inp], [code], build)
+            self.assertEqual(b1, b2)
+            self.assertEqual(len(calls), 1)
+            # Input change invalidates cache
+            inp.write_text('v2')
+            b3 = _cached_campaign_artifact(cache, 'sample', [inp], [code], build)
+            self.assertNotEqual(b1, b3)
+            self.assertEqual(len(calls), 2)
+            # Code change invalidates cache
+            code.write_text('def parse(): return 2\n')
+            b4 = _cached_campaign_artifact(cache, 'sample', [inp], [code], build)
+            self.assertEqual(len(calls), 3)
+            # Pinned artifact write sets 0444 and returns exact SHA-256
+            out = root / 'pinned/sample.json'
+            pin = _write_pinned_artifact(out, b4)
+            self.assertEqual(out.read_bytes(), b4)
+            self.assertEqual(pin, hashlib.sha256(b4).hexdigest())
+
 
 if __name__ == '__main__':
     unittest.main()

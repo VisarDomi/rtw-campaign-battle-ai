@@ -294,6 +294,36 @@ def pythonpath_for(harness:Path)->str:
     return str(src) if (src/'eb_ai').is_dir() else str(harness)
 
 
+def _cached_campaign_artifact(cache_dir:Path,name:str,input_paths:list[Path],code_paths:list[Path],builder,*,compact:bool=False)->bytes:
+    """Return exact serialized JSON bytes for a static EB campaign artifact, cached by input+code SHA-256."""
+    digest=hashlib.sha256()
+    digest.update(f'v1:{name}:compact={int(compact)}\n'.encode())
+    for label,paths in (('in',input_paths),('code',code_paths)):
+        for p in paths:
+            p=Path(p)
+            if p.is_file():
+                digest.update(f'{label}:{p.name}:{hashlib.sha256(p.read_bytes()).hexdigest()}\n'.encode())
+            else:
+                digest.update(f'{label}:{p.name}:missing\n'.encode())
+    key=digest.hexdigest()[:16]
+    cache_dir.mkdir(parents=True,exist_ok=True)
+    cached=cache_dir/f'{name}-{key}.json'
+    if cached.is_file():
+        return cached.read_bytes()
+    atomic_json(cached,builder(),compact=compact)
+    return cached.read_bytes()
+
+
+def _write_pinned_artifact(target:Path,data:bytes)->str:
+    target.parent.mkdir(parents=True,exist_ok=True)
+    tmp=target.with_name(f'.{target.name}.{os.getpid()}.tmp')
+    tmp.write_bytes(data)
+    with tmp.open('rb') as stream:os.fsync(stream.fileno())
+    os.replace(tmp,target)
+    target.chmod(0o444)
+    return hashlib.sha256(data).hexdigest()
+
+
 def freeze_harness(run:Path):
     """Keep a running case independent from subsequent source edits."""
     source=package_root();target=run/'harness';target.mkdir()
@@ -527,32 +557,49 @@ def start(image:Path,dll:Path,*,seconds:int|None,control:bool,port:int,raw:bool=
         shutil.copy2(resolve(GAME,'EB/data/text/expanded_bi.txt'),model_data/'data/expanded_bi.txt')
         objectives_pin=None;buildings_pin=None;rulebook_pin=None;recruitment_pin=None;map_pin=None;ancillaries_pin=None
         if campaign_observe:
-            from eb_ai.campaign.objectives import load
-            objectives=model_data/'data/campaign-objectives.json';atomic_json(objectives,load(GAME));objectives.chmod(0o444)
-            objectives_pin=hashlib.sha256(objectives.read_bytes()).hexdigest()
-            from eb_ai.campaign.buildings import extract
-            buildings=model_data/'data/campaign-buildings.json'
-            from eb_ai.campaign.building_effects import summarize as measured_effects
-            # The measured effects of earlier runs are frozen with the reference (pinned below).
-            atomic_json(buildings,{**extract(resolve(GAME,'EB/data/export_descr_buildings.txt').read_bytes()),
-                                   'measured':{k:v['measured'] for k,v in measured_effects()['effects'].items() if v.get('measured')}})
-            buildings.chmod(0o444)
-            buildings_pin=hashlib.sha256(buildings.read_bytes()).hexdigest()
-            from eb_ai.campaign.ancillaries import parse as parse_ancillaries
+            cache_dir=BASE/'campaign-data-cache'
+            edb_path=resolve(GAME,'EB/data/export_descr_buildings.txt')
+            traits_path=resolve(GAME,'EB/data/export_descr_character_traits.txt')
+            anc_path=resolve(GAME,'EB/data/export_descr_ancillaries.txt')
+            regions_path=resolve(GAME,'EB/data/world/maps/base/descr_regions.txt')
+            from eb_ai.campaign import objectives as obj_mod, buildings as bld_mod, building_effects as beff_mod, ancillaries as anc_mod, rulebook as rb_mod, recruitment as rec_mod, map as map_mod, factions as fac_mod
+            obj_bytes=_cached_campaign_artifact(
+                cache_dir,'campaign-objectives',
+                [traits_path,resolve(GAME,'EB/data/text/export_VnVs.txt'),resolve(GAME,'EB/data/scripts/show_me/EBBS_SCRIPT.TXT')],
+                [Path(obj_mod.__file__)],
+                lambda: obj_mod.load(GAME),
+            )
+            objectives_pin=_write_pinned_artifact(model_data/'data/campaign-objectives.json',obj_bytes)
+            bld_bytes=_cached_campaign_artifact(
+                cache_dir,'campaign-buildings',
+                [edb_path,Path(beff_mod.SAMPLES)],
+                [Path(bld_mod.__file__),Path(beff_mod.__file__)],
+                lambda: {**bld_mod.extract(edb_path.read_bytes()),
+                         'measured':{k:v['measured'] for k,v in beff_mod.summarize()['effects'].items() if v.get('measured')}},
+            )
+            buildings_pin=_write_pinned_artifact(model_data/'data/campaign-buildings.json',bld_bytes)
             ancillaries=model_data/'data/campaign-ancillaries.json'
-            atomic_json(ancillaries,parse_ancillaries(resolve(GAME,'EB/data/export_descr_ancillaries.txt').read_bytes().decode('latin-1')))
+            atomic_json(ancillaries,anc_mod.parse(anc_path.read_bytes().decode('latin-1')))
             ancillaries.chmod(0o444);ancillaries_pin=hashlib.sha256(ancillaries.read_bytes()).hexdigest()
-            from eb_ai.campaign.rulebook import build as build_rulebook
-            rulebook=model_data/'data/campaign-rulebook.json';atomic_json(rulebook,build_rulebook(GAME));rulebook.chmod(0o444)
-            rulebook_pin=hashlib.sha256(rulebook.read_bytes()).hexdigest()
-            from eb_ai.campaign.recruitment import build as build_recruitment
-            recruitment=model_data/'data/campaign-recruitment.json'
-            atomic_json(recruitment,build_recruitment(resolve(GAME,'EB/data/export_descr_buildings.txt').read_bytes(),
-                resolve(GAME,'EB/data/world/maps/base/descr_regions.txt').read_bytes()),compact=True);recruitment.chmod(0o444)
-            recruitment_pin=hashlib.sha256(recruitment.read_bytes()).hexdigest()
-            from eb_ai.campaign.map import rivers
+            rb_bytes=_cached_campaign_artifact(
+                cache_dir,'campaign-rulebook',
+                [edb_path,traits_path,anc_path,resolve(GAME,'EB/data/export_descr_unit.txt'),
+                 resolve(GAME,'EB/data/text/export_buildings.txt'),resolve(GAME,'EB/data/descr_sm_factions.txt'),
+                 resolve(GAME,'EB/data/text/export_units.txt'),resolve(GAME,'EB/data/descr_character.txt')],
+                [Path(rb_mod.__file__),Path(bld_mod.__file__),Path(fac_mod.__file__)],
+                lambda: rb_mod.build(GAME),
+            )
+            rulebook_pin=_write_pinned_artifact(model_data/'data/campaign-rulebook.json',rb_bytes)
+            rec_bytes=_cached_campaign_artifact(
+                cache_dir,'campaign-recruitment',
+                [edb_path,regions_path],
+                [Path(rec_mod.__file__),Path(bld_mod.__file__)],
+                lambda: rec_mod.build(edb_path.read_bytes(),regions_path.read_bytes()),
+                compact=True,
+            )
+            recruitment_pin=_write_pinned_artifact(model_data/'data/campaign-recruitment.json',rec_bytes)
             campaign_map=model_data/'data/campaign-map.json'
-            atomic_json(campaign_map,rivers(resolve(GAME,'EB/data/world/maps/base/map_features.tga').read_bytes()),compact=True);campaign_map.chmod(0o444)
+            atomic_json(campaign_map,map_mod.rivers(resolve(GAME,'EB/data/world/maps/base/map_features.tga').read_bytes()),compact=True);campaign_map.chmod(0o444)
             map_pin=hashlib.sha256(campaign_map.read_bytes()).hexdigest()
         record={'v':1,'unit':unit,'run':str(run),'prefix':str(prefix),'seconds':seconds,'control':control,'raw':raw,'spectator':spectator,'port':port,
                 'scope':'player' if player else 'development','project_root':str(ROOT),'game_root':str(GAME),
