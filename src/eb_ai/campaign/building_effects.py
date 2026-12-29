@@ -5,7 +5,9 @@ import json
 import os
 import statistics
 
-SAMPLES=os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','..','runtime','battle-ai','building-effect-samples.jsonl'))
+from eb_ai.runtime.config import runtime_dir
+
+SAMPLES=str(runtime_dir()/'building-effect-samples.jsonl')
 MIN_SAMPLES=3
 
 
