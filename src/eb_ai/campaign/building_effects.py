@@ -13,12 +13,12 @@ def summarize(path=SAMPLES):
     table={}
     if os.path.exists(path):
         with open(path) as stream:
-        for line in stream:
-            try:s=json.loads(line)
-            except ValueError:continue
-            if s.get('empty'):continue
-            entry=table.setdefault(f"{s['type']} {s['level']}",{})
-            for k,v in s['net_change'].items():entry.setdefault(k,[]).append(v)
+            for line in stream:
+                try:s=json.loads(line)
+                except ValueError:continue
+                if s.get('empty'):continue
+                entry=table.setdefault(f"{s['type']} {s['level']}",{})
+                for k,v in s['net_change'].items():entry.setdefault(k,[]).append(v)
     out={}
     for name,rows in sorted(table.items()):
         effect={}
