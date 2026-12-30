@@ -169,6 +169,18 @@ class CampaignViewTests(unittest.TestCase):
         self.assertEqual(len(notes),1)
         self.assertIn('city_policies: ignored invalid city_policies',notes[0])
 
+    def test_overlong_order_list_above_wire_cap_is_trimmed_with_feedback_keeping_end_turn(self):
+        from eb_ai.campaign.general import normalize_wire_payload,CampaignWirePlan,MAX_ORDERS
+        raw_orders=[f'b{i}' for i in range(1,34)]+['end_turn']
+        payload,notes=normalize_wire_payload({'intent':'i','note':'n','orders':raw_orders})
+        wire=CampaignWirePlan.model_validate(payload)
+        plan=wire.resolved()
+        self.assertEqual(len(plan.actions),MAX_ORDERS)
+        self.assertEqual(plan.actions[-1],'end_turn')
+        self.assertEqual(plan.actions[0],'b1')
+        self.assertEqual(len(notes),14)
+        self.assertTrue(all('over the 20-order limit' in n for n in notes))
+
     def test_prompt_wire_schema_makes_optional_fields_omittable(self):
         from eb_ai.campaign.general import wire_prompt_schema,CampaignWirePlan
         schema=wire_prompt_schema()

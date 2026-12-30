@@ -165,6 +165,17 @@ def normalize_wire_payload(payload):
                 notes.append('orders: ignored invalid order '+repr(item)[:180])
                 continue
             orders.append(item)
+        if len(orders)>MAX_WIRE_ORDERS:
+            # Keep end_turn last and trim before Pydantic's MAX_WIRE_ORDERS cap so late-game
+            # large-empire plans (e.g. 34 orders) degrade to the first 20 with feedback instead of failing.
+            def _is_end(o):return o=='end_turn' or (isinstance(o,dict) and o.get('kind')=='action' and o.get('action_id')=='end_turn')
+            end=[o for o in orders if _is_end(o)]
+            other=[o for o in orders if not _is_end(o)]
+            keep=other[:MAX_ORDERS-(1 if end else 0)]
+            for o in other[len(keep):]:
+                label=o if isinstance(o,str) else (o.get('action_id') if o.get('kind')=='action' else str(o.get('kind'))+' '+str(o.get('city_id',o.get('character_id',''))))
+                notes.append('over the 20-order limit: ignored '+str(label))
+            orders=keep+(end[-1:] if end else [])
         payload=dict(payload);payload['orders']=orders
     if isinstance(payload,dict) and payload.get('city_policies') is not None:
         try:CityPolicies.model_validate(payload['city_policies'])
