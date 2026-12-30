@@ -35,6 +35,9 @@ FAST_QUIET_DIST_M=80.0 # ramp 2x -> 6x during dead-quiet town/gate bottlenecks w
 DROP_QUIET_DIST_M=65.0 # drop 6x -> 2x immediately if units close within this distance or any combat/loss occurs
 FAST_QUIET_S=15.0 # consecutive zero-combat/zero-loss game seconds before ramping a closer non-combat standoff to 6x
 FAST_HOLD_S=3.0 # consecutive uncontested battle seconds required before ramping 2x -> 6x
+LOADING_PRESS_TIMEOUT_LIMIT=4 # consecutive 10 s press timeouts (~52 s in stage 2) before diagnosing a loading hang
+LOADING_PRESS_STALL_SECONDS=60.0 # minimum elapsed battle load time before press timeouts diagnose a hang (heavy town maps take 20-35 s)
+LOADING_STAGE_UNCHANGED_PRESS_S=45.0 # minimum time spent unresponsive in the current loading stage
 
 
 # The native campaign battle time limit, game seconds (result_raw 3: time limit, defender wins), for
@@ -125,11 +128,11 @@ class ObjectiveArena(Arena):
         for entry in reversed(presses):
             if entry.get('timeout'):recent+=1
             else:break
-        if recent>=2 and elapsed>=30:
-            return {'stage':self.stage,'elapsed_seconds':round(elapsed,1),'consecutive_press_timeouts':recent,
+        if recent>=LOADING_PRESS_TIMEOUT_LIMIT and elapsed>=LOADING_PRESS_STALL_SECONDS and unchanged>=LOADING_STAGE_UNCHANGED_PRESS_S:
+            return {'stage':self.stage,'elapsed_seconds':round(elapsed,1),'stage_unchanged_seconds':round(unchanged,1),
+                    'consecutive_press_timeouts':recent,
                     'presses':presses[-6:],'press_failures':self.receipt.get('press_failures') or [],
                     'last_engine_status':self.receipt.get('last_engine_status')}
-        unchanged=time.time()-getattr(self,'stage_changed_at',started)
         if elapsed>=120 and unchanged>=90:
             return {'stage':self.stage,'elapsed_seconds':round(elapsed,1),'stage_unchanged_seconds':round(unchanged,1),
                     'reason':'no battle loading stage progress','presses':presses[-6:],

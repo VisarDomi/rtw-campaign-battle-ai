@@ -165,16 +165,25 @@ class DeploymentPressTests(unittest.IsolatedAsyncioTestCase):
 
 
 class LoadingStallTests(unittest.IsolatedAsyncioTestCase):
-    def test_two_timed_out_presses_on_loading_stage_are_diagnosed(self):
+    def test_heavy_town_load_with_two_timeouts_at_32s_is_not_a_stall_but_four_at_65s_is(self):
         import time
         from eb_ai.campaign.battle import ObjectiveArena
+        now=time.time()
         arena=object.__new__(ObjectiveArena)
-        arena.receipt={'started_at':time.time()-45,'phase':'connecting','last_engine_status':{'stage':2},
-            'presses':[{'action':'continue_delay','invoked':False,'timeout':True,'at':time.time()-3},
-                       {'action':'continue_delay','invoked':False,'timeout':True,'at':time.time()}]}
-        arena.stage=2
+        arena.stage=2;arena.stage_changed_at=now-23
+        arena.receipt={'started_at':now-32,'phase':'connecting','last_engine_status':{'stage':2},
+            'presses':[{'action':'continue_delay','invoked':False,'timeout':True,'at':now-13},
+                       {'action':'continue_delay','invoked':False,'timeout':True,'at':now}]}
+        # Heavy fortified town map loads legitimately block stage-2 continue_delay for ~20-35 s.
+        self.assertIsNone(arena.loading_stalled())
+        arena.stage_changed_at=now-55
+        arena.receipt={'started_at':now-65,'phase':'connecting','last_engine_status':{'stage':2},
+            'presses':[{'action':'continue_delay','invoked':False,'timeout':True,'at':now-39},
+                       {'action':'continue_delay','invoked':False,'timeout':True,'at':now-26},
+                       {'action':'continue_delay','invoked':False,'timeout':True,'at':now-13},
+                       {'action':'continue_delay','invoked':False,'timeout':True,'at':now}]}
         evidence=arena.loading_stalled()
-        self.assertIsNotNone(evidence);self.assertEqual(evidence['stage'],2);self.assertEqual(evidence['consecutive_press_timeouts'],2)
+        self.assertIsNotNone(evidence);self.assertEqual(evidence['stage'],2);self.assertEqual(evidence['consecutive_press_timeouts'],4)
         arena.receipt['battle_start']={'type':'battle_start'}
         self.assertIsNone(arena.loading_stalled())
 
