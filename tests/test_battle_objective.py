@@ -139,6 +139,28 @@ class CampaignStatusTests(unittest.TestCase):
         self.assertIn('OBJECTIVE STATUS (decisive_win)',tick_text)
         self.assertIn('withdraw the whole army',tick_text)
 
+    def test_units_inside_closed_walls_never_get_no_way_in_withdraw_and_warn_when_trapped(self):
+        from rome_ai.siege import Building
+        g1=Building(162,4,150,150,1);g1.x,g1.y=32.0,-256.0
+        g2=Building(192,4,150,150,1);g2.x,g2.y=32.0,320.0
+        start=SimpleNamespace(player_is_attacker=False,map=SimpleNamespace(settlement=True,plaza=[32.0,28.0,32.0]),buildings={162:g1,192:g2})
+        # Units climbed ladders inside the town (88 m from plaza, well inside 284 m gate ring)
+        st=SimpleNamespace(t=600.0,stuck=set(),units=[
+            unit(9,0,172,'missile',action='moving',x=18.0,y=-58.6),
+            unit(12,0,174,'missile',action='moving',x=21.4,y=-65.4),
+            unit(18,1,137,'infantry',action='idle',x=32.7,y=29.5),
+        ])
+        text=status(BattleObjective(goal='decisive_win'),{9:(200,0),12:(200,0),18:(200,1)},st,0,start)
+        self.assertNotIn('Without siege equipment there is no way in',text)
+        self.assertIn('UNITS INSIDE WALLS',text)
+        self.assertIn('G162',text)
+        # If stuck inside closed walls (e.g. ordered Withdraw), warn explicitly that Withdraw cannot pass closed gates
+        st.stuck={9,12}
+        trapped=status(BattleObjective(goal='decisive_win'),{9:(200,0),12:(200,0),18:(200,1)},st,0,start)
+        self.assertIn('TRAPPED INSIDE CLOSED WALLS',trapped)
+        self.assertIn('Withdraw CANNOT exit through closed enemy gates',trapped)
+        self.assertIn('G162',trapped)
+
 
 if __name__=='__main__':
     unittest.main()

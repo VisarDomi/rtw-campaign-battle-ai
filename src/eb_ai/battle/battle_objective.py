@@ -154,15 +154,41 @@ def status(objective:BattleObjective|None,start_units:dict,state,alliance:int,st
         def _blabel(b):return tg_names.get(b.id,b.label)
         buildings=list((getattr(start,'buildings',None) or {}).values())
         all_gates=[b for b in buildings if b.kind==4 and b.x is not None and b.y is not None]
+        wall_ring=all_gates+[b for b in buildings if b.kind in (2,3) and b.x is not None and b.y is not None]
         open_entries=[b for b in all_gates if b.damage<=0 or b.open==1 or b.owner==alliance]+[
             b for b in buildings if b.kind==2 and b.damage<=0 and b.x is not None and b.y is not None]
         intact_gates=[b for b in all_gates if b.damage>0 and b.open!=1 and b.owner!=alliance]
+        inside_units=[]
+        if plaza and wall_ring and own_alive:
+            px_w,py_w=plaza[0],plaza[1]
+            inner_r=min(math.dist((px_w,py_w),(b.x,b.y)) for b in wall_ring)-20.0
+            if inner_r>0:
+                inside_units=[u for u in own_alive if math.dist((u.x,u.y),(px_w,py_w))<inner_r]
         if open_entries and own_alive:
             cx,cy=sum(u.x for u in own_alive)/len(own_alive),sum(u.y for u in own_alive)/len(own_alive)
             near_open=sorted(open_entries,key=lambda b:math.dist((cx,cy),(b.x,b.y)))[:3]
             desc=', '.join(f'{_blabel(b)} at ({b.x:.0f},{b.y:.0f}) '+('BROKEN' if b.damage<=0 else 'OPEN')+f' ({math.dist((cx,cy),(b.x,b.y)):.0f} m)' for b in near_open)
             sq=f' toward town square ({plaza[0]:.0f},{plaza[1]:.0f})' if plaza else ''
             lines.append('  OPEN ENTRY INTO TOWN: '+desc+'. Walls are already breached/open: march units through the breach'+sq+'; do NOT withdraw for lack of siege equipment.')
+        elif intact_gates and inside_units:
+            # Units that climbed ladders/towers are ALREADY inside the walls while all gates remain closed:
+            # never emit "no way in: withdraw", and warn that RTW Withdraw cannot pathfind out through closed gates
+            # (v30 f5-t71-2: 7 units inside at 88-107 m from plaza froze permanently on task=withdraw).
+            icx=sum(u.x for u in inside_units)/len(inside_units);icy=sum(u.y for u in inside_units)/len(inside_units)
+            near_gate=min(intact_gates,key=lambda b:math.dist((icx,icy),(b.x,b.y)))
+            stuck_set=getattr(state,'stuck',None) or set()
+            stuck_inside=[u for u in inside_units if u.id in stuck_set]
+            ulabel=', '.join(f'#{u.id}' for u in (stuck_inside or inside_units)[:6])
+            glabel=f'{_blabel(near_gate)} at ({near_gate.x:.0f},{near_gate.y:.0f})'
+            sq=f'({plaza[0]:.0f},{plaza[1]:.0f})' if plaza else 'the town square'
+            if stuck_inside:
+                lines.append(f'  TRAPPED INSIDE CLOSED WALLS: your units {ulabel} are stuck INSIDE the town while all gates remain closed — '
+                             f'Withdraw CANNOT exit through closed enemy gates! Either fight toward town square {sq}, or move an inside unit '
+                             f'onto gatehouse {glabel} to capture and open it before withdrawing.')
+            else:
+                lines.append(f'  UNITS INSIDE WALLS: {ulabel} are ALREADY inside the town perimeter (gates remain closed behind them; '
+                             f'do NOT order Withdraw while trapped inside closed walls). Fight toward town square {sq}, or move onto gatehouse '
+                             f'{glabel} from inside to capture and open it.')
         elif intact_gates and own_alive and not contact and state.t>=150:
             cx,cy=sum(u.x for u in own_alive)/len(own_alive),sum(u.y for u in own_alive)/len(own_alive)
             near=sorted(intact_gates,key=lambda b:math.dist((cx,cy),(b.x,b.y)))[:3]
