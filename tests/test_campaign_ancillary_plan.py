@@ -46,3 +46,23 @@ class AncillaryPlanSimulationTests(unittest.TestCase):
                 ('a2',{'kind':'ancillary','from':0,'to':1,'ancillary':'shield'})]
         errors=ancillary_plan_errors(state,orders,self.ref)
         self.assertEqual(set(errors),{'a2'});self.assertIn('capacity',errors['a2'])
+
+    def test_hyphenated_ancillary_name_is_parsed_and_allowed_by_bridge(self):
+        from pathlib import Path
+        from eb_ai.campaign import ancillaries
+        ref=ancillaries.parse(
+            'Ancillary evil_mother-in-law\n'
+            '    ExcludedAncillaries over_protective_nanny\n'
+            '    Effect Unrest 1\n'
+            'Ancillary over_protective_nanny\n'
+            '    Effect PersonalSecurity 1\n'
+        )
+        self.assertIn('evil_mother-in-law',ref)
+        chars=[
+            {'id':0,'kind':5,'x':10,'y':20,'ancillaries':['over_protective_nanny']},
+            {'id':1,'kind':5,'x':10,'y':20,'ancillaries':['evil_mother-in-law']},
+        ]
+        # ExcludedAncillaries must prevent offering over_protective_nanny to a holder of evil_mother-in-law.
+        self.assertEqual(ancillaries.transfers(chars,ref),[])
+        bridge_src=(Path(__file__).resolve().parents[1]/'native'/'src'/'bridge_campaign_read.c').read_text()
+        self.assertIn("name[k]=='-'",bridge_src)

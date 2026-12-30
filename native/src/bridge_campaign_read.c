@@ -32,7 +32,7 @@ int own_settlement_without_garrison(uintptr_t faction,uintptr_t occupant) {
  * code reads them (0x5A7184, 0x5A6FBC). Effects and exclusions come from EB's export_descr_ancillaries.txt. */
 int ancillary_name(uintptr_t definition,char name[96]) {
     name[0]=0;if(!definition||!rd(u32(definition+0xc),name,95))return 0;name[95]=0;
-    for(unsigned int k=0;name[k];k++)if(!((name[k]>='A'&&name[k]<='Z')||(name[k]>='a'&&name[k]<='z')||name[k]=='_'||(name[k]>='0'&&name[k]<='9'))){name[0]=0;return 0;}
+    for(unsigned int k=0;name[k];k++)if(!((name[k]>='A'&&name[k]<='Z')||(name[k]>='a'&&name[k]<='z')||name[k]=='_'||name[k]=='-'||(name[k]>='0'&&name[k]<='9'))){name[0]=0;return 0;}
     return name[0]!=0;
 }
 uintptr_t named_ancillary(uintptr_t named,unsigned int index) {
@@ -41,12 +41,12 @@ uintptr_t named_ancillary(uintptr_t named,unsigned int index) {
     return u32(u32(list+4*index));
 }
 int append_character_ancillaries(char *buffer,size_t *n,uintptr_t named) {
-    unsigned int count=u32(named+0x118);
+    unsigned int count=u32(named+0x118);int wrote=0;
     if(count>8)return append(buffer,n,",\"ancillaries\":null");
     if(!append(buffer,n,",\"ancillaries\":["))return 0;
     for(unsigned int i=0;i<count;i++) {
-        char name[96];if(!ancillary_name(named_ancillary(named,i),name))return append(buffer,n,"]");
-        if(!append(buffer,n,"%s\"%s\"",i?",":"",name))return 0;
+        char name[96];if(!ancillary_name(named_ancillary(named,i),name))continue;
+        if(!append(buffer,n,"%s\"%s\"",wrote++?",":"",name))return 0;
     }
     return append(buffer,n,"]");
 }
