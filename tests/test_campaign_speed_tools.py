@@ -617,6 +617,18 @@ class CityPoliciesAndJoinPlanTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(out.read_bytes(), b4)
             self.assertEqual(pin, hashlib.sha256(b4).hexdigest())
 
+    def test_land_linked_cache_keys_include_radius(self):
+        from eb_ai.campaign.controller_helpers import land_linked
+        # 40x10 land grid with a small obstacle blocking the straight line from (2,5) to (30,5)
+        w, h = 40, 10
+        cells = bytearray([2] * (w * h))
+        cells[5 * w + 10] = 3  # forces open_line=False -> uses land_reach
+        cache = {}
+        # First query at smaller radius=24 does not reach x=30
+        self.assertFalse(land_linked(cells, w, h, (2, 5), (30, 5), cache, radius=24))
+        # Second query at radius=36 must NOT reuse the cached radius=24 window
+        self.assertTrue(land_linked(cells, w, h, (2, 5), (30, 5), cache, radius=36))
+
 
 if __name__ == '__main__':
     unittest.main()

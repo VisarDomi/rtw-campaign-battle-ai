@@ -215,9 +215,10 @@ def land_linked(cells,width,height,origin,goal,reach_cache=None,radius=LAND_LINK
     if open_line(cells,width,origin,goal):return True
     reach=None
     if reach_cache is not None:
-        reach=reach_cache.get(origin)
+        cache_key=(origin,radius)
+        reach=reach_cache.get(cache_key)
         if reach is None:
-            reach=land_reach(cells,width,height,origin,radius);reach_cache[origin]=reach
+            reach=land_reach(cells,width,height,origin,radius);reach_cache[cache_key]=reach
     else:reach=land_reach(cells,width,height,origin,radius)
     return goal[1]*width+goal[0] in reach
 

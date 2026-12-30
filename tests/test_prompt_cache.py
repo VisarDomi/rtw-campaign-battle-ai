@@ -108,13 +108,13 @@ class PromptCacheTests(unittest.TestCase):
             write_config(c2, i2, schema_str, 'opencode-go/deepseek-v4.1-flash')
             self.assertEqual((c1 / 'system.txt').read_text(), (c2 / 'system.txt').read_text())
 
-    def test_opencode_concurrency_gate_defaults_to_four(self):
+    def test_opencode_concurrency_gate_defaults_to_six(self):
         import asyncio
         from eb_ai.transport.opencode_transport import _concurrency_gate
 
         async def check():
             gate = _concurrency_gate()
-            self.assertEqual(gate._value, 4)
+            self.assertEqual(gate._value, 6)
 
         asyncio.run(check())
 

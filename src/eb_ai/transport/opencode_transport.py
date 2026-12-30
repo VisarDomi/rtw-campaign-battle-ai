@@ -45,7 +45,7 @@ from eb_ai.runtime.config import runtime_dir
 ROOT=runtime_dir()/'opencode'
 ATTEMPTS=2
 DELETE_SECONDS=30
-DEFAULT_CONCURRENCY=4  # v9 ds-none-2r-v9-conc4: 4 concurrent Go requests cut ahead_wait 35->8 s and round wall 70->41 s with 0 failures/429
+DEFAULT_CONCURRENCY=6  # v29 audit: turn-62 19-faction peek burst queued 5.21s med (9.71s max) behind 4 with 0 429s; 6 cuts round-start wait and leaves room for 2 battle commanders + 4 campaign calls
 CONCURRENCY_ENV='EB_AI_OPENCODE_CONCURRENCY'
 # A generic HTTP 429 with no reset/retryAfter is a transient concurrency throttle, not the Go usage
 # allowance (2026-12-18 ds-none-long-v15: "Rate limit exceeded. Please try again later." while the usage
@@ -272,7 +272,7 @@ HTTP_ATTEMPTS=ATTEMPTS
 # Reuse HTTP/1.1 keep-alive connections and one TLS context: every call previously did a fresh TCP+TLS
 # handshake (headers/ttft include it) and loaded CA certs; keep idle sockets per origin and close stale ones.
 HTTP_POOL_IDLE_SECONDS=60.0
-HTTP_POOL_MAX_IDLE=4
+HTTP_POOL_MAX_IDLE=6
 _HTTP_POOLS=weakref.WeakKeyDictionary()
 _SSL_CONTEXTS={}
 
