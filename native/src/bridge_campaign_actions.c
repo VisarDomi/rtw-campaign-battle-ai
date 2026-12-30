@@ -778,9 +778,22 @@ void campaign_request(const char *line) {
          * answer before its turn ends, or the queued panel opens in a later turn with this slot cleared (two crashes). */
         if(ok) {
             static uint32_t last_capture_slot;uintptr_t holder=u32(0x273834cu),inner=holder&&readable(holder,4)?u32(holder):0;
-            uint32_t slot=inner&&readable(inner,0xa4)?u32(inner+0xa0):0;
-            if(slot!=last_capture_slot) { note("capture slot %u -> %u faction=%u turn=%u",last_capture_slot,slot,id,turn);last_capture_slot=slot; }
+            uint32_t slot=inner&&readable(inner,0xb8)?u32(inner+0xa0):0;
+            unsigned char cap_done=0;uint32_t cap_old=0,cap_char=0;int cap_owner=-1,local_fid=-1;
+            if(slot&&inner&&readable(inner,0xb8)) {
+                rd(inner+0xac,&cap_done,1);cap_old=u32(inner+0xa4);cap_char=u32(inner+0xa8);
+                uintptr_t owner=readable(slot,0x198)?u32(slot+0x194):0;
+                if(owner&&readable(owner,0xa4))cap_owner=(int)u32(owner+0xa0);
+                uintptr_t lp=u32(0x2738340u);if(lp&&readable(lp,4))local_fid=(int)u32(lp);
+            }
+            if(slot!=last_capture_slot) {
+                note("capture slot %u -> %u faction=%u turn=%u done=%u city_owner=%d local=%d old_owner=%u char=%u",
+                     last_capture_slot,slot,id,turn,(unsigned int)cap_done,cap_owner,local_fid,cap_old,cap_char);
+                last_capture_slot=slot;
+            }
             ok=append(buffer,&n,",\"capture_pending\":%u",slot);
+            if(ok&&slot)ok=append(buffer,&n,",\"capture_detail\":{\"done\":%u,\"city_owner\":%d,\"local_faction\":%d,\"old_owner\":%u,\"char\":%u}",
+                (unsigned int)cap_done,cap_owner,local_fid,cap_old,cap_char);
         }
         if(ok) {
             unsigned int rwritten=0;
