@@ -126,6 +126,19 @@ class CampaignStatusTests(unittest.TestCase):
         self.assertIn('ROUTING enemy general near your cavalry',text);self.assertIn('#10 general 20 men (your #3 80 m away)',text)
         self.assertIn('EXPOSED enemy missile/artillery',text);self.assertIn('#11 missile at (200,0) (your #3 100 m away)',text)
 
+    def test_static_objective_rules_live_in_cached_instructions_not_per_tick_status(self):
+        from eb_ai.battle.battle_objective import AttackProgress
+        obj=BattleObjective(goal='decisive_win',max_losses_pct=35)
+        sys_text=instructions(obj)
+        self.assertIn('walls and gates of any kind fall only to siege equipment',sys_text)
+        prog=AttackProgress(obj);prog.update(10.0,500,500,500,None)
+        state=SimpleNamespace(t=10.0,units=[unit(1,0,100),unit(2,1,100)])
+        tick_text=status(obj,{1:(100,0),2:(100,1)},state,0,progress=prog)
+        self.assertNotIn('YOUR OBJECTIVE:',tick_text)
+        self.assertNotIn('walls and gates of any kind',tick_text)
+        self.assertIn('OBJECTIVE STATUS (decisive_win)',tick_text)
+        self.assertIn('withdraw the whole army',tick_text)
+
 
 if __name__=='__main__':
     unittest.main()

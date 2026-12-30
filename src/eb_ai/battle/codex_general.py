@@ -112,7 +112,11 @@ class CodexGeneral:
         if prompt.startswith('Battle time '):prompt=prompt.replace('Battle time ','Elapsed battle time ',1)
         if self.can_issue_withdrawal:
             permissions={u.id:self.withdrawal_permissions.get(u.id) for u in state.units if u.alliance==start.ai_alliance}
-            prompt+='\nENGINE WITHDRAWAL PERMISSION (true=allowed, false=forbidden, null=unknown; unknown is not permission): '+json.dumps(permissions)+'\n'
+            vals=set(permissions.values())
+            if vals=={True}:prompt+='\nENGINE WITHDRAWAL PERMISSION: all units allowed\n'
+            elif vals=={False}:prompt+='\nENGINE WITHDRAWAL PERMISSION: all units forbidden\n'
+            elif vals=={None}:prompt+='\nENGINE WITHDRAWAL PERMISSION: all units unknown (not permission)\n'
+            else:prompt+='\nENGINE WITHDRAWAL PERMISSION (true=allowed, false=forbidden, null=unknown; unknown is not permission): '+json.dumps(permissions)+'\n'
         if self.order_rejections:prompt+='\nRecent native order refusals: '+json.dumps(self.order_rejections[-10:])+'\n'
         if self.objective is not None:
             for unit in state.units:self.start_units.setdefault(unit.id,(unit.soldiers,unit.alliance))

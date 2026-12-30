@@ -93,12 +93,8 @@ class AttackProgress:
     def lines(self)->list[str]:
         if self.enemy_start is None:return []
         quiet=self.t-self.last_damage_t
-        text=('  there is no time limit: the battle lasts until one army breaks or withdraws. Judge in every answer whether your '
-              'objective can still be reached from this state (your forces and equipment against theirs and their position; '
-              'walls and gates of any kind fall only to siege equipment - rams, ladders, siege towers - worked by infantry; '
-              'elephants are for fighting units, not gates). If it cannot, withdraw the whole army now (task=withdraw for every unit) and say why; '
-              'a hopeless attack only adds losses. Progress: '+
-              ('no damage dealt yet' if not self.damaged else f'last damage dealt {quiet:.0f} s ago'))
+        text=('  Progress: '+('no damage dealt yet' if not self.damaged else f'last damage dealt {quiet:.0f} s ago')
+              +' (no time limit; withdraw the whole army if objective is unreachable)')
         if self.gates_start:text+=f'; gates {self.gates}/{self.gates_start} hp'
         if self.budget is not None and self.own_loss>self.budget:
             text+=f'; your losses {self.own_loss:.0f}% are over the {self.budget:.0f}% your campaign accepted'
@@ -110,8 +106,12 @@ def instructions(objective:BattleObjective|None)->str:
     text='\n\nBATTLE OBJECTIVE (from your campaign): '+BRIEF[objective.goal]+' How: '+PLAYBOOK[objective.goal]
     if objective.max_losses_pct is not None:text+=f' Accept at most about {objective.max_losses_pct:.0f}% losses.'
     if objective.reason:text+=' Why: '+objective.reason
-    text+=(' Every report shows an OBJECTIVE STATUS with the progress the harness measured. You are graded on this '
-           'objective, not only on who wins.\n')
+    text+=(' Every report shows an OBJECTIVE STATUS with the progress the harness measured; every order should serve this objective. '
+           'When there is no time limit, the battle lasts until one army breaks or withdraws: judge in every answer whether your '
+           'objective can still be reached from this state (your forces and equipment against theirs and their position; '
+           'walls and gates of any kind fall only to siege equipment - rams, ladders, siege towers - worked by infantry; '
+           'elephants are for fighting units, not gates). If it cannot, withdraw the whole army (task=withdraw for every unit) and say why; '
+           'a hopeless attack only adds losses. You are graded on this objective, not only on who wins.\n')
     return text
 
 
@@ -131,8 +131,7 @@ def status(objective:BattleObjective|None,start_units:dict,state,alliance:int,st
         start=sum(n for uid,(n,a) in start_units.items() if (a==alliance)==side)
         return 100*(1-_men(units)/start) if start else 0.0
     own,enemy=losses(mine,True),losses(theirs,False)
-    lines=['YOUR OBJECTIVE: '+BRIEF[objective.goal]+' Every order should serve it.',
-           f'OBJECTIVE STATUS ({objective.goal}): your losses {own:.0f}%'+
+    lines=[f'OBJECTIVE STATUS ({objective.goal}): your losses {own:.0f}%'+
            (f' of {objective.max_losses_pct:.0f}% accepted' if objective.max_losses_pct is not None else '')+
            f'; enemy losses {enemy:.0f}%; your units fighting {sum(map(_alive,mine))}/{len(mine)}, '
            f'enemy {sum(map(_alive,theirs))}/{len(theirs)}']
