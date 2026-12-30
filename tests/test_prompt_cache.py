@@ -47,8 +47,8 @@ class PromptCacheTests(unittest.TestCase):
             'turn': 2,
             'money': 4200,
             'unit_type_reference': {
-                'a_unit': {'category': 'cavalry', 'base_costs': {'cost': 600, 'upkeep': 200}},
                 'z_unit': {'category': 'infantry', 'base_costs': {'cost': 300, 'upkeep': 100}},
+                'a_unit': {'category': 'cavalry', 'base_costs': {'cost': 600, 'upkeep': 200}},
             },
             'actions': [
                 {'id': 'recruit-9', 'description': 'recruit hoplitai in Susa', 'city': 'Susa', 'cost': 400, 'soldiers': 120, 'scope': repeated_long},
@@ -164,6 +164,11 @@ class PromptCacheTests(unittest.TestCase):
             client = SimpleNamespace(record={}, request=req)
             with tempfile.TemporaryDirectory() as td:
                 ctrl = CampaignController(client, Path(td) / 'c', turn_seconds=60)
+                ctrl.unit_definitions = {
+                    'middle_archers': {'category': 'infantry', 'base_costs': {'cost': 200, 'upkeep': 80}},
+                    'zebra_spears': {'category': 'infantry', 'base_costs': {'cost': 300, 'upkeep': 100}},
+                    'alpha_cavalry': {'category': 'cavalry', 'base_costs': {'cost': 600, 'upkeep': 200}},
+                }
                 s0, _ = await ctrl.catalog({'faction': 17, 'turn': 0}, [], '', set())
                 turn_idx[0] = 1
                 s1, _ = await ctrl.catalog({'faction': 17, 'turn': 1}, [], '', set())
@@ -172,6 +177,19 @@ class PromptCacheTests(unittest.TestCase):
             self.assertEqual(k0, ['middle_archers', 'zebra_spears'])
             # Newly seen 'alpha_cavalry' must be APPENDED after existing keys, never inserted ahead!
             self.assertEqual(k1, ['middle_archers', 'zebra_spears', 'alpha_cavalry'])
+            # model_view() + system_reference_block() must preserve that insertion order so u1/u2 never shift!
+            from eb_ai.campaign.general import system_reference_block
+            v0, _ = model_view({**s0, 'actions': [{'id': 'end_turn', 'description': 'Complete this faction turn'}]})
+            v1, _ = model_view({**s1, 'actions': [{'id': 'end_turn', 'description': 'Complete this faction turn'}]})
+            self.assertEqual(list(v0['unit_type_reference'].keys()), ['u1', 'u2'])
+            self.assertEqual(list(v1['unit_type_reference'].keys()), ['u1', 'u2', 'u3'])
+            self.assertTrue(v0['unit_type_reference']['u1'].startswith('middle_archers | '))
+            self.assertTrue(v1['unit_type_reference']['u1'].startswith('middle_archers | '))
+            self.assertTrue(v1['unit_type_reference']['u3'].startswith('alpha_cavalry | '))
+            b0 = system_reference_block(dict(v0))
+            b1 = system_reference_block(dict(v1))
+            # Everything before the closing '}}' of b0 must be an exact prefix of b1.
+            self.assertTrue(b1.startswith(b0[:-2]))
 
         asyncio.run(check())
 

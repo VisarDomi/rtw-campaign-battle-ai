@@ -43,6 +43,16 @@ class CampaignAheadMixin:
               for o in result['outcomes'] if o.get('action_id') and o['action_id']!='end_turn']
         ahead_state={k:v for k,v in state.items() if k!='plan_validation_feedback'}
         ahead_state['actions']=[a for a in state.get('actions',[]) if a['id']=='end_turn' or a['id'] not in executed]
+        if isinstance(ahead_state.get('advisor'),list) and executed:
+            # Drop advisor findings whose recommended actions were already executed this turn, and
+            # prune executed IDs from multi-action findings so raw un-offered action hashes never leak.
+            kept_advisor=[]
+            for item in ahead_state['advisor']:
+                if not isinstance(item,dict) or not item.get('actions'):
+                    kept_advisor.append(item);continue
+                remaining=[aid for aid in item['actions'] if aid not in executed]
+                if remaining:kept_advisor.append({**item,'actions':remaining})
+            ahead_state['advisor']=kept_advisor
         ahead_state.update(planning_ahead=PLANNING_AHEAD,orders_this_turn=done[-24:],strategic_memory=note)
         # The loss baseline is the army after this turn's own orders: disbands executed after the last
         # catalog (2026-12-14: 38 of 78 discarded plans in ten rounds were the faction's own disbands).

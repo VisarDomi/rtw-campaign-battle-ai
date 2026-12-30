@@ -287,5 +287,31 @@ class ViewCompressionTests(unittest.TestCase):
         self.assertEqual(len(entry['talk']['offer_message']),240)
         self.assertEqual(entry['talk']['final'],{'choice':'accept','terms':[1,'payment|1|1000']})
 
+    def test_contact_strips_unknown_intel_with_empty_siblings_and_victory_trims_non_victory_traits(self):
+        from eb_ai.campaign.ahead import PLANNING_AHEAD
+        data=report()
+        data['planning_ahead']=PLANNING_AHEAD
+        data['visible_contacts']=[
+            {'kind':'army','faction':2,'id':1,'x':4,'y':5,'siege_count':0,'region':143,
+             'military_intel':{'source':'cached','native_army_level':-1,'unit_slots':None,'known_units':[]}}]
+        data['long_term_victory']={'trait':'ArcheVictory','required_settlements':['A'],'owned_required_settlements':[],
+            'runtime_leader_trait_observed':True,
+            'current_leader_traits':{'phase':'observed','traits':{'ArcheVictory':{'level':1,'points':1},'NoiseTrait':{'level':5,'points':5}}}}
+        data['private_diplomatic_history']=[
+            {'turn':i,'proposer':4,'peer':0,'terms':['Ceasefire'],'choice':'accept','message':f'Long story {i}'}
+            for i in range(10)]
+        view,_=model_view(data)
+        self.assertEqual(view['planning_ahead'],'next_turn')
+        c=view['visible_contacts'][0]
+        self.assertNotIn('military_intel',c);self.assertNotIn('siege_count',c);self.assertNotIn('region',c)
+        self.assertEqual(view['long_term_victory']['current_leader_traits'],{'traits':{'ArcheVictory':{'level':1,'points':1}}})
+        # Only the 4 most recent diplomatic history entries keep prose messages; older ones keep structured facts only.
+        self.assertNotIn('message',view['private_diplomatic_history'][0])
+        self.assertEqual(view['private_diplomatic_history'][-1]['message'],'Long story 9')
+        # Slow-changing keys come strictly before volatile per-turn keys.
+        keys=list(view.keys())
+        self.assertLess(keys.index('long_term_victory'),keys.index('turn'))
+        self.assertLess(keys.index('private_diplomatic_history'),keys.index('advisor'))
+
 
 if __name__=='__main__':unittest.main()

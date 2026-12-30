@@ -32,7 +32,7 @@ NOTE_MIN_REPEATS=3
 FACTION_CLAUSE=re.compile(r'factions \{([^}]*)\}\s*(and\s+)?')
 
 FORMAT=('\n\nREPORT FORMAT: the report is compact JSON. Fields that are absent are null or empty. '
-        'Absent booleans are false. An army unit line is "<index> <type>: <men>, movement <points>".  actions maps each city (or "faction" for orders not tied to a city) to one line per offered action: '
+        'Absent booleans are false. An army unit line is "<index> <type>: <men>m, mv <points>, upk <upkeep>". actions maps each city (or "faction" for orders not tied to a city) to one line per offered action: '
         '"<action_id> <what it does> | <field> <value> | ...". Use exactly the action_id at the start of a line. '
         'Settlement action lines are shorter: "b<n> <building> <cost> <turns>t", "r<n> <unit> <cost> <soldiers>men" (plus "<turns>t" when not 1), "rt<n> <unit> <cost>" (retrain), "t<n> <tax level>", "d<n> <building> +<refund>" (demolish), "x<n> army <id> <unit> <soldiers>men upkeep <u/t>" (disband), "an<n> <ancillary> <from> -> <to>" (ancillary transfer; effects are on characters[].ancillaries). Settlement queues are strings "<type/unit> <cost> [<men>men] [<turns>t]". previous_outcomes is history, never an offer list. '
         'unit_type_reference keys are short unit codes (u1, u2, ...); each value is <full name> | <category> | <class> | attr attributes | p primary | pa primary attributes | s secondary | sa secondary attributes | a armour | b secondary armour | h health | m morale | mnt mount | mx mount effect | f formation | costs base costs. The same codes appear in army rosters, recruit/retrain/disband lines and the not-available lists. '
@@ -42,7 +42,9 @@ FORMAT=('\n\nREPORT FORMAT: the report is compact JSON. Fields that are absent a
         'lists only effects and requirements that apply to your faction. garrison_march_catalog entries carry movable_unit_indices and targets as [x,y] pairs. '
         'city tax is "<current>; can set <levels>" (comma-separated choices). fog_of_war.known_settlements entries are '
         '"<name> <x>,<y> <visible|known> [owner <id>]" (omitted owner means unknown). characters[].attributes lists only nonzero ratings '
-        '(absent is 0); omitted character route_points/queued_route_segments/native_order_type are 0, omitted movement_percent_left is 100, and army_movement is omitted when equal to movement. The harness precomputes mechanical totals for you: '
+        '(absent is 0); omitted character route_points/queued_route_segments/native_order_type are 0, omitted movement_percent_left is 100, and army_movement is omitted when equal to movement. '
+        'When planning_ahead is "next_turn" or "peek_next_turn", you are planning your NEXT turn before it starts (before income arrives, constructions finish and other factions move): your orders run at turn start if still offered and affordable, invalid ones are dropped, and major changes trigger a fresh prompt; plan the whole next turn ending with end_turn, reacting to since_this_plan_was_asked when present. '
+        'The harness precomputes mechanical totals for you: '
         'armies[].unit_count/men/base_upkeep, cities[].garrison_men/garrison_base_upkeep, military_summary, economy_history; '
         'use them rather than summing unit lines or counting troops yourself.\n')
 
@@ -142,13 +144,16 @@ def _character(character):
 
 
 def _contact(contact):
-    """Compact visible contact: omit the repeated military_intel source/unknown boilerplate."""
+    """Compact visible contact: omit empty/unknown military_intel boilerplate and zero counters."""
     if not isinstance(contact,dict):return contact
     out=dict(contact);intel=contact.get('military_intel')
     if isinstance(intel,dict):
-        intel={k:v for k,v in intel.items() if k!='source'}
+        intel={k:v for k,v in intel.items() if k!='source' and v not in (None,False,'',[],{})}
         if set(intel)<={'native_army_level'} and intel.get('native_army_level',-1)<0:out.pop('military_intel',None)
-        else:out['military_intel']=intel
+        elif intel:out['military_intel']=intel
+        else:out.pop('military_intel',None)
+    if out.get('siege_count')==0:out.pop('siege_count',None)
+    out.pop('region',None)
     return out
 
 
@@ -262,11 +267,11 @@ def _army(army:dict,reference:dict|None=None)->dict:
             count+=1
             soldiers=u.get('campaign_soldiers')
             if isinstance(soldiers,(int,float)):men+=int(soldiers)
-            row=f"{u.get('index')} {u['type']}: {u.get('campaign_soldiers')} men"
-            if u.get('movement_points') is not None:row+=f", movement {_scalar(u['movement_points'])}"
+            row=f"{u.get('index')} {u['type']}: {u.get('campaign_soldiers')}m"
+            if u.get('movement_points') is not None:row+=f", mv {_scalar(u['movement_points'])}"
             upkeep=(((reference or {}).get(u['type']) or {}).get('base_costs') or {}).get('upkeep')
             if upkeep is not None:
-                row+=f", upkeep {upkeep}"
+                row+=f", upk {upkeep}"
                 if isinstance(upkeep,(int,float)):base_upkeep+=int(upkeep)
             extra={k:v for k,v in u.items() if k not in ('index','type','category','class','campaign_soldiers','movement_points')
                    and v is not None and v is not False}
@@ -328,7 +333,15 @@ def _victory(objective:dict)->dict:
         objective['required_settlements_not_owned']=[n for n in required if n.replace('_',' ') not in have]
         objective.pop('required_settlements')
     traits=objective.get('current_leader_traits')
-    if isinstance(traits,dict):objective['current_leader_traits']={k:v for k,v in traits.items() if k not in ('ok','phase')}
+    if isinstance(traits,dict):
+        # Keep only the victory condition trait entry (and non-observed phase if any), not 50+ internal EB traits.
+        trait_name=objective.get('trait')
+        raw_traits=traits.get('traits') if isinstance(traits.get('traits'),dict) else {}
+        compact={}
+        if trait_name and trait_name in raw_traits:compact['traits']={trait_name:raw_traits[trait_name]}
+        if traits.get('phase') not in (None,'observed'):compact['phase']=traits['phase']
+        if compact:objective['current_leader_traits']=compact
+        else:objective.pop('current_leader_traits',None)
     return objective
 
 
@@ -400,6 +413,7 @@ def _building_line(level:dict)->str|dict:
 
 
 DIPLOMACY_MESSAGE_LIMIT=240
+DIPLOMACY_RECENT_MESSAGES=4
 
 
 def _short_diplomacy_message(value):
@@ -407,13 +421,16 @@ def _short_diplomacy_message(value):
     return value
 
 
-def _diplomacy_entry(entry):
+def _diplomacy_entry(entry,*,keep_message=True):
     if not isinstance(entry,dict):return entry
     out={k:v for k,v in entry.items() if k not in ('id','owner','native_state_verified','human_diplomacy_answer','talk')}
-    ans=entry.get('human_diplomacy_answer')
-    if isinstance(ans,dict) and ans.get('message') and 'message' not in out:
-        out['message']=ans['message']
-    if 'message' in out:out['message']=_short_diplomacy_message(out['message'])
+    if keep_message:
+        ans=entry.get('human_diplomacy_answer')
+        if isinstance(ans,dict) and ans.get('message') and 'message' not in out:
+            out['message']=ans['message']
+        if 'message' in out:out['message']=_short_diplomacy_message(out['message'])
+    else:
+        out.pop('message',None)
     talk=entry.get('talk')
     if isinstance(talk,dict):
         compact={}
@@ -421,16 +438,16 @@ def _diplomacy_entry(entry):
         offer=talk.get('offer')
         if isinstance(offer,dict):
             if offer.get('option') is not None:compact['option']=offer['option']
-            if offer.get('message'):compact['offer_message']=_short_diplomacy_message(offer['message'])
+            if keep_message and offer.get('message'):compact['offer_message']=_short_diplomacy_message(offer['message'])
         reply=talk.get('reply')
         if isinstance(reply,dict):
             item={k:v for k,v in (('choice',reply.get('choice')),('counter_option',reply.get('counter_option'))) if v not in (None,'none')}
-            if reply.get('message'):item['message']=_short_diplomacy_message(reply['message'])
-            compact['reply']=item
+            if keep_message and reply.get('message'):item['message']=_short_diplomacy_message(reply['message'])
+            if item:compact['reply']=item
         final=talk.get('final')
         if isinstance(final,dict):
             compact['final']={k:v for k,v in (('choice',final.get('choice')),('terms',final.get('terms'))) if v not in (None,[])}
-        out['talk']=compact
+        if compact:out['talk']=compact
     if isinstance(out.get('terms'),list):
         terms=[]
         for term in out['terms']:
@@ -458,14 +475,19 @@ def _line_values(view):
 
 STATIC_PREFIX_KEYS=('mode','faction','faction_name','faction_description','faction_rulebook',
                     'unit_type_reference','building_effect_reference')
+# Slow-changing dynamic fields placed immediately after STATIC_PREFIX_KEYS (before per-decision volatile
+# fields like advisor, money, cities, actions) so intra-turn replans and quiet turns keep longer KV prefixes.
+SLOW_DYNAMIC_KEYS=('long_term_victory','diplomacy','private_diplomatic_history',
+                   'city_policies','standing_orders','since_your_last_turn','strategic_memory',
+                   'economy_history','fog_of_war')
 
 
 def _apply_unit_codes(view:dict):
     """Replace long repeated unit names with short codes (u1, u2, ...) and put the name once in
-    unit_type_reference, cutting large-empire prompt size without losing any offered action."""
+    unit_type_reference, preserving insertion order so append-only references never shift earlier codes."""
     reference=view.get('unit_type_reference')
     if not isinstance(reference,dict) or not reference:return view
-    names=sorted(name for name in reference if isinstance(name,str) and name)
+    names=[name for name in reference if isinstance(name,str) and name]
     if not names:return view
     codes={name:'u'+str(i+1) for i,name in enumerate(names)}
     ordered=sorted(names,key=len,reverse=True)
@@ -574,7 +596,13 @@ def model_view(context:dict)->tuple[dict,dict[str,str]]:
             fog['known_settlements']=rows
         view['fog_of_war']=fog
     if isinstance(view.get('private_diplomatic_history'),list):
-        view['private_diplomatic_history']=[_diplomacy_entry(e) for e in view['private_diplomatic_history'][-16:]]
+        recent=view['private_diplomatic_history'][-16:]
+        cutoff=max(0,len(recent)-DIPLOMACY_RECENT_MESSAGES)
+        view['private_diplomatic_history']=[_diplomacy_entry(e,keep_message=(i>=cutoff)) for i,e in enumerate(recent)]
+    if isinstance(view.get('planning_ahead'),str):
+        from eb_ai.campaign.ahead import PLANNING_AHEAD,PEEKING_AHEAD
+        if view['planning_ahead']==PLANNING_AHEAD:view['planning_ahead']='next_turn'
+        elif view['planning_ahead']==PEEKING_AHEAD:view['planning_ahead']='peek_next_turn'
     if isinstance(view.get('visible_contacts'),list):
         view['visible_contacts']=[_contact(c) for c in view['visible_contacts']]
     if isinstance(view.get('characters'),list):
@@ -586,12 +614,13 @@ def model_view(context:dict)->tuple[dict,dict[str,str]]:
     view=_strip(view)
     view=_apply_unit_codes(view)
     static_part={k:view[k] for k in STATIC_PREFIX_KEYS if k in view}
-    dynamic_part={k:v for k,v in view.items() if k not in STATIC_PREFIX_KEYS}
-    # Repeated long values inside the dynamic tail (including action lines) join notes,
-    # leaving static_part byte-identical across turns of the same faction for prefix caching.
-    extra=collections.Counter(v for v in _line_values(dynamic_part) if len(v)>=NOTE_MIN_CHARS)
-    dynamic_part=_notes_with(dynamic_part,extra)
-    return {**static_part,**dynamic_part},back
+    slow_part={k:view[k] for k in SLOW_DYNAMIC_KEYS if k in view}
+    fast_part={k:v for k,v in view.items() if k not in STATIC_PREFIX_KEYS and k not in SLOW_DYNAMIC_KEYS}
+    # Repeated long values inside the fast-changing tail join notes, leaving static_part and
+    # slow_part byte-identical across intra-turn replans and quiet turns for prefix caching.
+    extra=collections.Counter(v for v in _line_values(fast_part) if len(v)>=NOTE_MIN_CHARS)
+    fast_part=_notes_with(fast_part,extra)
+    return {**static_part,**slow_part,**fast_part},back
 
 
 def _notes_with(view,extra:collections.Counter):

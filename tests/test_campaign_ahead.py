@@ -318,3 +318,37 @@ class StaleNamedTests(unittest.TestCase):
         now=[{'name':'Asaak','x':10,'y':10,'under_siege':True},{'name':'Damaskos','x':40,'y':40}]
         contacts=[{'kind':'army','faction':20,'x':41,'y':40}]
         self.assertEqual(stale_named(plan,now,contacts),{'Asaak','Damaskos','Nisa'})
+
+
+class StartAheadAdvisorPruningTests(unittest.IsolatedAsyncioTestCase):
+    async def test_start_ahead_drops_executed_action_ids_from_advisor(self):
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from eb_ai.campaign.controller import CampaignController
+        with tempfile.TemporaryDirectory() as d:
+            ctrl=CampaignController(SimpleNamespace(record={}),Path(d)/'c',turn_seconds=60)
+            captured={}
+            def fake_launch(faction,for_turn,ahead_state,*args,**kw):
+                captured['state']=ahead_state
+                return {}
+            ctrl.launch_ahead=fake_launch
+            state={
+                'faction':3,'turn':61,'money':1000,'cities':[],'armies':[],
+                'actions':[
+                    {'id':'tax-1111111111111111','description':'Set Maryab tax to normal'},
+                    {'id':'tax-2222222222222222','description':'Set Tamane tax to normal'},
+                    {'id':'end_turn','description':'Complete this faction turn'},
+                ],
+                'advisor':[
+                    {'priority':1,'finding':'General advice without actions'},
+                    {'priority':3,'city':'Maryab','finding':'Raise tax','actions':['tax-1111111111111111']},
+                    {'priority':3,'city':'Both','finding':'Raise taxes','actions':['tax-1111111111111111','tax-2222222222222222']},
+                ],
+            }
+            result={'outcomes':[{'action_id':'tax-1111111111111111','result':{'ok':True}}]}
+            ctrl.start_ahead({'faction':3,'turn':61},state,'note',result,'m','none',Path(d))
+            adv=captured['state']['advisor']
+            self.assertEqual(len(adv),2)
+            self.assertEqual(adv[0]['finding'],'General advice without actions')
+            self.assertEqual(adv[1]['actions'],['tax-2222222222222222'])
