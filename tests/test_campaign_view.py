@@ -181,6 +181,17 @@ class CampaignViewTests(unittest.TestCase):
         self.assertEqual(len(notes),14)
         self.assertTrue(all('over the 20-order limit' in n for n in notes))
 
+    def test_copied_full_action_line_maps_leading_short_id(self):
+        from eb_ai.campaign.general import resolve_wire_actions,CampaignWirePlan
+        data=report()
+        data['actions']=[
+            {'id':'build-1111111111111111','description':'build market in Antiocheia','city':'Antiocheia','cost':800,'turns':3},
+            {'id':'end_turn','description':'Complete this faction turn'}]
+        _,back=model_view(data)
+        wire=CampaignWirePlan.model_validate_json('{"intent":"i","note":"n","orders":["b1 market 800 3t","end_turn"]}')
+        plan=resolve_wire_actions(wire,back)
+        self.assertEqual(plan.actions,['build-1111111111111111','end_turn'])
+
     def test_prompt_wire_schema_makes_optional_fields_omittable(self):
         from eb_ai.campaign.general import wire_prompt_schema,CampaignWirePlan
         schema=wire_prompt_schema()

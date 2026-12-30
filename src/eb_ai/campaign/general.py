@@ -188,18 +188,27 @@ def normalize_wire_payload(payload):
 
 def resolve_wire_actions(wire,back):
     """Map short action ids (plain strings or OfferedOrder) and objective ids back to the native offered
-    action ids before resolve()/validation. Compact plain-string actions must be mapped too!"""
+    action ids before resolve()/validation. Compact plain-string actions must be mapped too!
+    Also tolerates the model copying an entire offered action line (e.g. 'an19 item A -> B' -> 'an19')
+    when its leading token is an exact offered short id."""
     if back is not None:
+        def _lookup(raw):
+            token=raw.strip()
+            if token in back:return back[token]
+            if ' ' in token:
+                head=token.split(None,1)[0]
+                if head in back:return back[head]
+            return token
         mapped=[]
         for order in wire.orders:
             if isinstance(order,str):
                 short=order.strip()
-                if short:order=OfferedOrder(kind='action',action_id=back.get(short,short))
+                if short:order=OfferedOrder(kind='action',action_id=_lookup(short))
             elif isinstance(order,OfferedOrder):
-                order.action_id=back.get(order.action_id,order.action_id)
+                order.action_id=_lookup(order.action_id)
             mapped.append(order)
         wire.orders=mapped
-        for objective in wire.battle_objectives:objective.action_id=back.get(objective.action_id,objective.action_id)
+        for objective in wire.battle_objectives:objective.action_id=_lookup(objective.action_id)
     return wire.resolved()
 
 
