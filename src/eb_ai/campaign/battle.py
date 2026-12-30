@@ -254,25 +254,33 @@ class ObjectiveArena(Arena):
         for session in self.by_side.values():
             p=getattr(getattr(getattr(session,'start',None),'map',None),'playable',None)
             if p and len(p)>=2:playable=(float(p[0]),float(p[1]));break
-        def _exiting_map_edge(u):
+        is_settlement=any(bool(getattr(getattr(getattr(s,'start',None),'map',None),'settlement',False))
+                          or bool(getattr(getattr(s,'start',None),'buildings',None)) for s in self.by_side.values())
+        def _withdraw_noncombat_drop(u):
+            # During an uncontested full-army withdrawal (no enemy unit shooting/in melee and
+            # >= FAST_WITHDRAW_DIST_M separation):
+            # - in settlement battles, passive wall towers shoot withdrawing units at 120-220 m
+            #   even when all defenders are idle (v29 f4-t64-3 thrashed 61x);
+            # - in open-field battles, ignore map-edge exit decrements (>=220 m or <=100 m from border).
+            # Any pursuing unit shooting/engaging still sets active_combat=True or closes < DROP_WITHDRAW_DIST_M.
             side=u.get('alliance')
             if not full_withdraw_by_side.get(side) or active_combat or min_dist<FAST_WITHDRAW_DIST_M:return False
-            if min_dist>=220.0:return True
+            if is_settlement or min_dist>=220.0:return True
             if playable is not None:
                 return abs(float(u.get('x',0)))>=playable[0]-100.0 or abs(float(u.get('y',0)))>=playable[1]-100.0
             return False
         prev_unit_men=getattr(self,'last_fighting_unit_men',None)
-        cur_unit_men={u.get('id'):(u.get('alliance'),max(0,u.get('soldiers',0)),_exiting_map_edge(u)) for u in fighting if u.get('id') is not None}
+        cur_unit_men={u.get('id'):(u.get('alliance'),max(0,u.get('soldiers',0)),_withdraw_noncombat_drop(u)) for u in fighting if u.get('id') is not None}
         side_dropped={0:False,1:False}
         if prev_unit_men is not None:
-            for uid,(side,men,exiting) in cur_unit_men.items():
-                if side in side_dropped and uid in prev_unit_men and men<prev_unit_men[uid] and not exiting:
+            for uid,(side,men,ignored_drop) in cur_unit_men.items():
+                if side in side_dropped and uid in prev_unit_men and men<prev_unit_men[uid] and not ignored_drop:
                     side_dropped[side]=True
             for uid,prev_men in prev_unit_men.items():
                 if uid not in cur_unit_men and prev_men>0:
                     prev_side=getattr(self,'last_fighting_unit_side',{}).get(uid)
                     prev_exit=getattr(self,'last_fighting_unit_exit',{}).get(uid,False)
-                    if prev_side in side_dropped and not prev_exit and not (full_withdraw_by_side.get(prev_side) and not active_combat and min_dist>=220.0):
+                    if prev_side in side_dropped and not prev_exit and not (full_withdraw_by_side.get(prev_side) and not active_combat and (is_settlement and min_dist>=FAST_WITHDRAW_DIST_M or min_dist>=220.0)):
                         side_dropped[prev_side]=True
         self.last_fighting_unit_men={uid:men for uid,(_,men,_) in cur_unit_men.items()}
         self.last_fighting_unit_side={uid:side for uid,(side,_,_) in cur_unit_men.items()}

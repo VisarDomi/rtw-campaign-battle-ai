@@ -415,5 +415,51 @@ class DynamicBattleSpeedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(arena.receipt['fault'],'native controller ownership lost')
         self.assertEqual(arena.receipt['fault_withdrawn_units'],[23])
 
+    async def test_tower_fire_during_uncontested_withdrawal_does_not_thrash_quiet_pauses(self):
+        from types import SimpleNamespace
+        from eb_ai.campaign.battle import ObjectiveArena, BattleObjective
+        pauses=[];resumes=[];speeds=[]
+        async def fake_press(action,**kw):
+            speeds.append((action,kw.get('level')))
+            return {'invoked':True}
+        def make_session(side,goal,plan=None):
+            return SimpleNamespace(
+                start=SimpleNamespace(ai_alliance=side,map=SimpleNamespace(playable=[500.0,500.0],settlement=True),buildings={}),
+                general=SimpleNamespace(objective=BattleObjective(goal=goal)),
+                plan=plan,
+                pause=lambda s=side:pauses.append(s),
+                resume=lambda s=side:resumes.append(s),
+            )
+        wplan=SimpleNamespace(groups=[SimpleNamespace(unit_ids=[44,46],task='withdraw')])
+        arena=object.__new__(ObjectiveArena)
+        arena.stage=5;arena.pressed={'end_deployment'};arena.speed=2;arena.current_speed=2
+        arena.press=fake_press;arena.speed_task=None;arena.last_speed_change_t=-1e9
+        arena.fast_since=None;arena.quiet_since=None;arena.fast_mode=None
+        arena.last_total_building_hp=None;arena.conceded=set();arena.quiet_withdraw_sides=set()
+        arena.receipt={}
+        arena.by_side={0:make_session(0,'decisive_win',wplan),1:make_session(1,'hold')}
+        # Simulate f4-t64-3: withdrawing units at 145 m from idle defender losing 1-2 men/tick to wall towers
+        for step,men44 in enumerate((136,135,134,132,130,128)):
+            msg={'type':'state','stage':5,'t':810.0+step*2.0,'units':[
+                {'id':44,'alliance':0,'soldiers':men44,'on_field':True,'action':'moving','x':-150.0,'y':365.0,'raw':{'can_withdraw':True}},
+                {'id':46,'alliance':0,'soldiers':94-step,'on_field':True,'action':'moving','x':-45.0,'y':355.0,'raw':{'can_withdraw':True}},
+                {'id':49,'alliance':1,'soldiers':179,'on_field':True,'action':'idle','x':50.0,'y':250.0,'raw':{'can_withdraw':False}},
+            ]}
+            arena._update_dynamic_speed(msg)
+            if arena.speed_task:await arena.speed_task
+        # Both sides paused once, zero wakeups, and 6x speed engaged cleanly despite passive tower fire
+        self.assertEqual(arena.receipt.get('quiet_withdraw_pauses'),2)
+        self.assertEqual(resumes,[])
+        self.assertEqual(arena.current_speed,3)
+        # If an enemy unit starts shooting, both wake up and speed drops immediately back to 2x
+        msg_shoot={'type':'state','stage':5,'t':825.0,'units':[
+            {'id':44,'alliance':0,'soldiers':125,'on_field':True,'action':'moving','x':-150.0,'y':365.0,'raw':{'can_withdraw':True}},
+            {'id':49,'alliance':1,'soldiers':179,'on_field':True,'action':'shooting','x':50.0,'y':250.0,'raw':{'can_withdraw':False}},
+        ]}
+        arena._update_dynamic_speed(msg_shoot)
+        if arena.speed_task:await arena.speed_task
+        self.assertEqual(sorted(resumes),[0,1])
+        self.assertEqual(arena.current_speed,2)
+
 
 if __name__=='__main__':unittest.main()
