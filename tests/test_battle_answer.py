@@ -245,6 +245,24 @@ class GeneralTests(unittest.TestCase):
             self.assertEqual(codex.answer_format,'full')
             self.assertIn('groups',json.loads(codex.schema.read_text())['required'])
 
+    def test_unit_groups_null_and_scalar_units_are_normalized(self):
+        from eb_ai.battle.battle_answer import BattleAnswer,normalize_answer_payload
+        payload={
+            'intent':'Hold line and flank.',
+            'keep':[],
+            'groups':[],
+            'unit_groups':[
+                {'name':'enemy main','units':None},
+                {'name':'enemy general','units':38},
+                {'name':'enemy flank','units':[39,'bad',40]},
+            ],
+        }
+        repaired,notes=normalize_answer_payload(payload)
+        answer=BattleAnswer.model_validate(repaired)
+        self.assertEqual([(g.name,g.units) for g in answer.unit_groups],
+                         [('enemy main',[]),('enemy general',[38]),('enemy flank',[39,40])])
+        self.assertTrue(any('enemy main' in n for n in notes))
+
 
 if __name__=='__main__':
     unittest.main()

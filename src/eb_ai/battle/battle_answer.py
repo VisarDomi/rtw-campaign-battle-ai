@@ -257,6 +257,30 @@ def normalize_answer_payload(payload):
             deduped.append(group)
         deduped.reverse()
         payload['groups']=deduped
+    unit_groups=payload.get('unit_groups')
+    if isinstance(unit_groups,list):
+        cleaned_ug=[]
+        for ui,ug in enumerate(unit_groups):
+            if not isinstance(ug,dict) or not isinstance(ug.get('name'),str) or not ug['name'].strip():
+                notes.append('unit_groups['+str(ui)+']: dropped malformed entry')
+                continue
+            units=ug.get('units')
+            if units is None:
+                ug['units']=[]
+                notes.append('unit_groups '+ug['name']+': normalized null units to []')
+            elif isinstance(units,int) and not isinstance(units,bool):
+                ug['units']=[units]
+                notes.append('unit_groups '+ug['name']+': wrapped scalar units into list')
+            elif isinstance(units,list):
+                valid=[u for u in units if isinstance(u,int) and not isinstance(u,bool)]
+                if len(valid)!=len(units):
+                    ug['units']=valid
+                    notes.append('unit_groups '+ug['name']+': dropped non-integer unit ids')
+            else:
+                ug['units']=[]
+                notes.append('unit_groups '+ug['name']+': normalized invalid units to []')
+            cleaned_ug.append(ug)
+        payload['unit_groups']=cleaned_ug
     return payload,notes
 
 
