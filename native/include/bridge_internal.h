@@ -27,7 +27,9 @@
 
 #define MAX_UNITS 2048
 #define MAX_LINE (1024*1024)
-#define MAX_QUEUE 64
+/* Two full-stack (20v20+ reinforcement) spectator commanders can burst 100-320
+ * individual orders within a few ms of the same tick; 64 overflowed on 45+49. */
+#define MAX_QUEUE 1024
 #define REGION_CACHE 64
 
 typedef struct msg { char *line; struct msg *next; } msg;

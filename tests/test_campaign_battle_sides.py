@@ -393,5 +393,27 @@ class DynamicBattleSpeedTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(stalled['stage'],6)
         self.assertIn('conditions_complete_scroll',stalled['reason'])
 
+    async def test_fault_pauses_sessions_and_clears_executors(self):
+        from types import SimpleNamespace
+        from eb_ai.campaign.battle import ObjectiveArena
+        paused=[];written=[]
+        def make_session(side):
+            return SimpleNamespace(
+                start=SimpleNamespace(ai_alliance=side),
+                executor=object(),
+                pause=lambda s=side:paused.append(s),
+                writer=SimpleNamespace(write=lambda data,s=side:written.append((s,data))),
+            )
+        arena=object.__new__(ObjectiveArena)
+        arena.receipt={'phase':'battle','fault':None,'battle_start':{'human_alliance':0}}
+        arena.last_units=[{'id':23,'alliance':0,'soldiers':50},{'id':44,'alliance':1,'soldiers':80}]
+        arena.sessions=[make_session(0),make_session(1)]
+        arena.save=lambda:None
+        arena.fault('native controller ownership lost')
+        self.assertEqual(paused,[0,1])
+        self.assertTrue(all(s.executor is None for s in arena.sessions))
+        self.assertEqual(arena.receipt['fault'],'native controller ownership lost')
+        self.assertEqual(arena.receipt['fault_withdrawn_units'],[23])
+
 
 if __name__=='__main__':unittest.main()

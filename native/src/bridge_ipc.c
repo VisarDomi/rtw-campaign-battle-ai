@@ -102,7 +102,10 @@ static void queue_orders(const char *line) {
         else send_line("{\"type\":\"campaign_api_unavailable\",\"reason\":\"no exact owned campaign window dispatcher\"}\n");
         return;
     }
-    if(type&&(!strcmp(type,"control")||!strcmp(type,"observe")||!strcmp(type,"inspect"))) { if(!push(&incoming,line))InterlockedExchange(&release_pending,1);return; }
+    if(type&&(!strcmp(type,"control")||!strcmp(type,"observe")||!strcmp(type,"inspect"))) {
+        if(!push(&incoming,line)) { note("incoming queue full (count=%u, type=%s); release requested",incoming.count,type);InterlockedExchange(&release_pending,1); }
+        return;
+    }
     const char *array=strstr(line,"\"orders\"");if(!array)return;
     array=strchr(array,'[');if(!array)return;array++;
     for(int n=0;n<512;n++) {
@@ -110,7 +113,7 @@ static void queue_orders(const char *line) {
         const char *end=mj_skip(array);size_t size=(size_t)(end-array);
         if(size==0||size>4096)break;
         char copy[4097];memcpy(copy,array,size);copy[size]=0;
-        if(!push(&incoming,copy)) { InterlockedExchange(&release_pending,1);break; }array=end;
+        if(!push(&incoming,copy)) { note("incoming queue full (count=%u, order=%d); release requested",incoming.count,n);InterlockedExchange(&release_pending,1);break; }array=end;
     }
 }
 static int initialize_network_wakeup(void) {

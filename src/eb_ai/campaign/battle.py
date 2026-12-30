@@ -146,6 +146,9 @@ class ObjectiveArena(Arena):
         self.receipt.update(phase='failed',fault=reason);self.save()
         human=(self.receipt.get('battle_start') or {}).get('human_alliance')
         for session in self.sessions:
+            # Stop planning and execution immediately so a faulted battle never burns extra LLM calls.
+            if hasattr(session,'pause'):session.pause()
+            session.executor=None
             side=session.start.ai_alliance if getattr(session,'start',None) else None
             try:
                 if side is not None and side==human:
